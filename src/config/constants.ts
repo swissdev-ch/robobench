@@ -4,6 +4,7 @@ export const APP_CONFIG = {
   repoOwner: 'swissdev-ch',
   repoName: 'robobench',
   repoUrl: 'https://github.com/swissdev-ch/robobench',
+  liveUrl: 'https://robobench.web.app',
   contactBrand: 'SwissDev',
   contactEmail: 'swissdev.ch@gmail.com',
   licenseName: 'CC BY-NC-SA 4.0',

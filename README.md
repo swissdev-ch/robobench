@@ -2,11 +2,15 @@
 
 **Browser-based Hardware Test & MicroPython Workbench** for the **Cytron Robo Pico**, **Raspberry Pi Pico**, and any extensible MicroPython/Serial board.
 
+> **Live Web App (Hosted on Firebase):** **[https://robobench.web.app](https://robobench.web.app)**
+
 Built as a flat, high-contrast engineering instrument — zero tracking, local-first USB Web Serial communication, bilingual **German (`DE`) / English (`EN`)** UI, and an open 3-stage hardware discovery workflow.
 
+- **Live App:** [https://robobench.web.app](https://robobench.web.app)
 - **Repository:** [github.com/swissdev-ch/robobench](https://github.com/swissdev-ch/robobench)
 - **Maintainer:** SwissDev (`swissdev.ch@gmail.com`)
 - **License:** [CC BY-NC-SA 4.0](LICENSE) (Personal / Educational / Non-Commercial Open Source with Attribution & ShareAlike)
+- **Built with:** Developed with the assistance of **Google Antigravity**
 
 ---
 
@@ -32,40 +36,27 @@ Passive sensors and actuators (DC motors, servos, HC-SR04 ultrasonic, analog lin
 
 ---
 
-## Local Development
+## Web Serial API Requirements
+
+- **Live Hosted App:** Open **[https://robobench.web.app](https://robobench.web.app)** directly in **Google Chrome**, **Microsoft Edge**, **Opera**, or **Brave** (HTTPS is enabled by default for Web Serial access).
+- **Unsupported Browsers:** RoboBench automatically detects unsupported browsers or insecure contexts and offers **Simulated Mode** so all UI, scanning, rule generation, and verification flows remain usable.
+
+---
+
+## Local Development & Firebase Hosting Deployment
 
 ```bash
 npm install
 npm run dev
 ```
 
-Build & typecheck:
+Build, typecheck, and deploy updates to Firebase Hosting (project ID `robobench` configured in [`.firebaserc`](.firebaserc)):
 
 ```bash
 npm run typecheck
 npm run build
+npx -y firebase-tools@latest deploy --only hosting
 ```
-
----
-
-## Web Serial API Requirements
-
-- **Browser:** Chromium-based desktop browser (**Google Chrome**, **Microsoft Edge**, **Opera**, **Brave**) with Web Serial enabled.
-- **Secure Context:** Web Serial requires **`https://`** (e.g., Firebase Hosting) or **`http://localhost`**.
-- **Unsupported Browsers:** RoboBench automatically detects unsupported browsers or insecure contexts and offers **Simulated Mode** so all UI, scanning, rule generation, and verification flows remain usable.
-
----
-
-## Firebase Hosting Deployment
-
-RoboBench is a static SPA with no backend required:
-
-1. Replace the placeholder project ID in [`.firebaserc`](.firebaserc) (`robobench-app`) with your Firebase project ID.
-2. Build and deploy:
-   ```bash
-   npm run build
-   npx firebase-tools@latest deploy --only hosting
-   ```
 
 Security headers (`Permissions-Policy: serial=(self)`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff`) are preconfigured in [`firebase.json`](firebase.json).
 
@@ -79,6 +70,10 @@ Security headers (`Permissions-Policy: serial=(self)`, `X-Frame-Options: DENY`, 
 - **Contact:** `swissdev.ch@gmail.com`
 
 ---
+
+## Acknowledgments
+
+This project was created and iterated with **Google Antigravity** (AI-assisted engineering).
 
 ## Future Roadmap
 
