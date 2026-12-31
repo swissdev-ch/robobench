@@ -1,0 +1,193 @@
+import React, { useState } from 'react';
+import { AlertTriangle, Check, KeyRound, ShieldCheck, Trash2, X } from 'lucide-react';
+import {
+  AI_PROVIDER_PRESETS,
+  type AiProviderId,
+  type ByokSettings,
+  type KeyStorageMode,
+} from '../ai/providers';
+import { useI18n } from '../i18n';
+
+interface ByokDrawerProps {
+  open: boolean;
+  settings: ByokSettings;
+  onSave: (next: ByokSettings) => void;
+  onClearKey: () => void;
+  onClose: () => void;
+}
+
+export const ByokDrawer: React.FC<ByokDrawerProps> = ({
+  open,
+  settings,
+  onSave,
+  onClearKey,
+  onClose,
+}) => {
+  const { locale, t } = useI18n();
+  const [draft, setDraft] = useState<ByokSettings>(settings);
+  const [savedFlag, setSavedFlag] = useState(false);
+
+  if (!open) return null;
+
+  const preset = AI_PROVIDER_PRESETS[draft.provider];
+
+  const handleProviderChange = (provider: AiProviderId) => {
+    const p = AI_PROVIDER_PRESETS[provider];
+    setDraft((prev) => ({
+      ...prev,
+      provider,
+      baseUrl: p.defaultBaseUrl,
+      model: p.defaultModel,
+    }));
+    setSavedFlag(false);
+  };
+
+  const handleSave = () => {
+    onSave(draft);
+    setSavedFlag(true);
+    setTimeout(() => setSavedFlag(false), 1800);
+  };
+
+  const handleClear = () => {
+    setDraft((prev) => ({ ...prev, apiKey: '' }));
+    onClearKey();
+  };
+
+  return (
+    <div className="overlay overlay-drawer" onClick={onClose}>
+      <aside className="drawer-box" onClick={(e) => e.stopPropagation()} aria-label={t.byok.drawerTitle}>
+        <div className="modal-header">
+          <div className="flex-row">
+            <KeyRound size={15} color="#60A5FA" />
+            <strong>{t.byok.drawerTitle}</strong>
+          </div>
+          <button className="btn btn-sm btn-ghost" onClick={onClose} aria-label="Close">
+            <X size={14} />
+          </button>
+        </div>
+
+        <div className="modal-body">
+          <div className="notice-box info flex-row" style={{ alignItems: 'flex-start' }}>
+            <ShieldCheck size={16} style={{ flexShrink: 0, marginTop: 1 }} />
+            <span>{t.byok.privacyBanner}</span>
+          </div>
+
+          <div className="field-group">
+            <label className="field-label">{t.byok.providerPreset}</label>
+            <select
+              className="select"
+              value={draft.provider}
+              onChange={(e) => handleProviderChange(e.target.value as AiProviderId)}
+            >
+              {(Object.keys(AI_PROVIDER_PRESETS) as AiProviderId[]).map((id) => (
+                <option key={id} value={id}>
+                  {AI_PROVIDER_PRESETS[id].label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="field-group">
+            <label className="field-label">{t.byok.baseUrl}</label>
+            <input
+              className="input mono"
+              value={draft.baseUrl}
+              onChange={(e) => setDraft({ ...draft, baseUrl: e.target.value })}
+            />
+          </div>
+
+          <div className="field-group">
+            <label className="field-label">{t.byok.model}</label>
+            <input
+              className="input mono"
+              value={draft.model}
+              onChange={(e) => setDraft({ ...draft, model: e.target.value })}
+            />
+          </div>
+
+          <div className="notice-box" style={{ fontSize: 11.5 }}>
+            <div>
+              <strong>{t.byok.authFormat}:</strong> <span className="mono">{preset.authFormat}</span>
+            </div>
+            <div style={{ marginTop: 4 }}>
+              <strong>{t.byok.corsNote}:</strong>{' '}
+              {locale === 'de' ? preset.corsNoteDe : preset.corsNoteEn}
+            </div>
+          </div>
+
+          <div className="field-group">
+            <label className="field-label">{t.byok.apiKey}</label>
+            <input
+              className="input mono"
+              type="password"
+              autoComplete="off"
+              spellCheck={false}
+              placeholder={t.byok.apiKeyPlaceholder}
+              value={draft.apiKey}
+              onChange={(e) => setDraft({ ...draft, apiKey: e.target.value })}
+            />
+            <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>{t.byok.budgetReminder}</span>
+          </div>
+
+          <div className="field-group">
+            <label className="field-label">{t.byok.storageMode}</label>
+            <label className="flex-row" style={{ fontSize: 12, cursor: 'pointer' }}>
+              <input
+                type="radio"
+                name="storageMode"
+                checked={draft.storageMode === 'session'}
+                onChange={() => setDraft({ ...draft, storageMode: 'session' as KeyStorageMode })}
+              />
+              <span>{t.byok.storageSession}</span>
+            </label>
+            <label className="flex-row" style={{ fontSize: 12, cursor: 'pointer' }}>
+              <input
+                type="radio"
+                name="storageMode"
+                checked={draft.storageMode === 'local'}
+                onChange={() => setDraft({ ...draft, storageMode: 'local' as KeyStorageMode })}
+              />
+              <span>{t.byok.storageLocal}</span>
+            </label>
+          </div>
+
+          {draft.storageMode === 'local' && (
+            <div className="notice-box warn flex-row" style={{ alignItems: 'flex-start' }}>
+              <AlertTriangle size={15} style={{ flexShrink: 0, marginTop: 1 }} />
+              <span>{t.byok.localStorageWarning}</span>
+            </div>
+          )}
+
+          {/* Free Google AI Studio Guide */}
+          <div style={{ borderTop: '1px solid var(--border-subtle)', paddingTop: 10 }}>
+            <div className="field-label" style={{ color: 'var(--accent-bright)', marginBottom: 6 }}>
+              {t.byok.guideTitle}
+            </div>
+            <ol style={{ margin: 0, paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 5, fontSize: 12, color: 'var(--text-secondary)' }}>
+              {t.byok.guideSteps.map((step, idx) => (
+                <li key={idx}>{step}</li>
+              ))}
+            </ol>
+          </div>
+        </div>
+
+        <div className="modal-footer" style={{ justifyContent: 'space-between' }}>
+          <button className="btn" onClick={handleClear}>
+            <Trash2 size={12} />
+            <span>{t.byok.clearKey}</span>
+          </button>
+          <div className="flex-row">
+            {savedFlag && (
+              <span className="badge badge-confirmed">
+                <Check size={10} /> {t.byok.savedBadge}
+              </span>
+            )}
+            <button className="btn btn-primary" onClick={handleSave}>
+              <span>{t.byok.saveSettings}</span>
+            </button>
+          </div>
+        </div>
+      </aside>
+    </div>
+  );
+};

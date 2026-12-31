@@ -1,0 +1,404 @@
+import type {
+  BoardProfile,
+  BoardSystemInfo,
+  InspectedFileInfo,
+  ProbedI2CDevice,
+} from '../boards/types';
+import { matchKnownI2CDevice } from '../probes/i2cRegistry';
+import {
+  buildBuzzerBeepScript,
+  buildFilesystemProbe,
+  buildI2CScanProbe,
+  buildMotorPulseVerifyScript,
+  buildMotorSafeZeroScript,
+  buildMotorSetScript,
+  buildNeoPixelSetScript,
+  buildPinSampleProbe,
+  buildServoSetScript,
+  buildServoSweepVerifyScript,
+  buildSingleI2CRegProbe,
+  buildSystemInfoProbe,
+  parsePythonHints,
+  PROBE_END_MARKER,
+  PROBE_START_MARKER,
+} from '../probes/probeScripts';
+import type { MicroPythonTransport, RawPinSample, TransportCallbacks } from './types';
+
+interface WebSerialPort {
+  open(options: { baudRate: number }): Promise<void>;
+  close(): Promise<void>;
+  readable: ReadableStream<Uint8Array> | null;
+  writable: WritableStream<Uint8Array> | null;
+}
+
+interface NavigatorWithSerial extends Navigator {
+  serial?: {
+    requestPort(options?: { filters?: Array<{ usbVendorId?: number }> }): Promise<WebSerialPort>;
+  };
+}
+
+const CTRL_A = '\x01';
+const CTRL_B = '\x02';
+const CTRL_C = '\x03';
+const CTRL_D = '\x04';
+
+export class WebSerialTransport implements MicroPythonTransport {
+  readonly mode = 'serial' as const;
+
+  private port: WebSerialPort | null = null;
+  private reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
+  private writer: WritableStreamDefaultWriter<Uint8Array> | null = null;
+  private encoder = new TextEncoder();
+  private decoder = new TextDecoder();
+  private reading = false;
+  private rawModeActive = false;
+  private rawBuffer = '';
+  private lineBuffer = '';
+  private opChain: Promise<unknown> = Promise.resolve();
+  private callbacks: TransportCallbacks;
+
+  constructor(callbacks: TransportCallbacks) {
+    this.callbacks = callbacks;
+  }
+
+  async connect(board: BoardProfile): Promise<void> {
+    const serial = (navigator as NavigatorWithSerial).serial;
+    if (!serial) {
+      throw new Error('Web Serial API is not supported in this browser.');
+    }
+
+    const port = await serial.requestPort();
+    await port.open({ baudRate: 115200 });
+    this.port = port;
+
+    if (!port.readable || !port.writable) {
+      await port.close();
+      this.port = null;
+      throw new Error('Serial port streams unavailable.');
+    }
+
+    this.writer = port.writable.getWriter();
+    this.reader = port.readable.getReader();
+    this.reading = true;
+    void this.readLoop();
+
+    this.callbacks.onConsole({
+      kind: 'sys',
+      text: 'Web Serial connected at 115200 baud. Sending safe interrupt & motor PWM zero...',
+    });
+
+    // Safely interrupt any running main.py and zero configured motor outputs
+    await this.emergencyStop(board);
+  }
+
+  async disconnect(): Promise<void> {
+    this.reading = false;
+    try {
+      await this.reader?.cancel();
+    } catch {
+      // Ignore cancel errors
+    }
+    try {
+      this.reader?.releaseLock();
+    } catch {
+      // Ignore
+    }
+    try {
+      this.writer?.releaseLock();
+    } catch {
+      // Ignore
+    }
+    try {
+      await this.port?.close();
+    } catch {
+      // Ignore
+    }
+    this.reader = null;
+    this.writer = null;
+    this.port = null;
+    this.callbacks.onDisconnect();
+  }
+
+  private async readLoop(): Promise<void> {
+    while (this.reading && this.reader) {
+      try {
+        const { value, done } = await this.reader.read();
+        if (done) break;
+        if (!value) continue;
+        const chunk = this.decoder.decode(value, { stream: true });
+
+        if (this.rawModeActive) {
+          this.rawBuffer += chunk;
+        } else {
+          this.lineBuffer += chunk;
+          const lines = this.lineBuffer.split(/\r?\n/);
+          this.lineBuffer = lines.pop() ?? '';
+          for (const line of lines) {
+            if (line.includes(PROBE_START_MARKER) || line.includes(PROBE_END_MARKER)) {
+              continue;
+            }
+            if (line.trim().length > 0) {
+              this.callbacks.onConsole({ kind: 'out', text: line });
+            }
+          }
+        }
+      } catch (err) {
+        if (this.reading) {
+          this.callbacks.onConsole({
+            kind: 'err',
+            text: `Serial disconnected: ${err instanceof Error ? err.message : String(err)}`,
+          });
+          await this.disconnect();
+        }
+        break;
+      }
+    }
+  }
+
+  private enqueue<T>(fn: () => Promise<T>): Promise<T> {
+    const next = this.opChain.then(fn, fn);
+    this.opChain = next.catch(() => undefined);
+    return next;
+  }
+
+  private async writeRaw(data: string): Promise<void> {
+    if (!this.writer) throw new Error('Serial port is not connected.');
+    await this.writer.write(this.encoder.encode(data));
+  }
+
+  private async waitForBuffer(predicate: (buf: string) => boolean, timeoutMs: number): Promise<string> {
+    const start = Date.now();
+    while (Date.now() - start < timeoutMs) {
+      if (predicate(this.rawBuffer)) return this.rawBuffer;
+      await new Promise((r) => setTimeout(r, 18));
+    }
+    throw new Error(`MicroPython Raw REPL timeout after ${timeoutMs}ms.`);
+  }
+
+  private execRawRepl(code: string, timeoutMs = 4500): Promise<{ stdout: string; stderr: string }> {
+    return this.enqueue(async () => {
+      if (!this.writer) throw new Error('Not connected to a serial device.');
+      this.rawModeActive = true;
+      this.rawBuffer = '';
+
+      try {
+        // Interrupt active code & enter Raw REPL
+        await this.writeRaw(`${CTRL_C}${CTRL_C}`);
+        await new Promise((r) => setTimeout(r, 60));
+        this.rawBuffer = '';
+        await this.writeRaw(CTRL_A);
+        await this.waitForBuffer((b) => b.includes('raw REPL') || b.endsWith('>'), 1500).catch(() => '');
+
+        // Transmit script in small chunks to prevent UART RX FIFO overrun on RP2040
+        this.rawBuffer = '';
+        const chunkSize = 192;
+        for (let i = 0; i < code.length; i += chunkSize) {
+          await this.writeRaw(code.slice(i, i + chunkSize));
+          await new Promise((r) => setTimeout(r, 10));
+        }
+        await this.writeRaw(CTRL_D);
+
+        // MicroPython Raw REPL response format: OK<stdout>\x04<stderr>\x04>
+        const raw = await this.waitForBuffer((b) => {
+          const firstEot = b.indexOf(CTRL_D);
+          if (firstEot === -1) return false;
+          const secondEot = b.indexOf(CTRL_D, firstEot + 1);
+          return secondEot !== -1;
+        }, timeoutMs);
+
+        const okIdx = raw.indexOf('OK');
+        const payload = okIdx >= 0 ? raw.slice(okIdx + 2) : raw;
+        const parts = payload.split(CTRL_D);
+        const stdout = parts[0] ?? '';
+        const stderr = parts[1] ?? '';
+
+        return { stdout, stderr };
+      } finally {
+        // Exit Raw REPL cleanly back to friendly REPL
+        try {
+          await this.writeRaw(CTRL_B);
+          await new Promise((r) => setTimeout(r, 40));
+        } catch {
+          // Ignore exit errors
+        }
+        this.rawBuffer = '';
+        this.rawModeActive = false;
+      }
+    });
+  }
+
+  private async execJsonProbe<T>(script: string, timeoutMs = 5000): Promise<T> {
+    const { stdout, stderr } = await this.execRawRepl(script, timeoutMs);
+    if (stderr.trim()) {
+      throw new Error(stderr.trim());
+    }
+    const startIdx = stdout.indexOf(PROBE_START_MARKER);
+    const endIdx = stdout.indexOf(PROBE_END_MARKER);
+    if (startIdx === -1 || endIdx === -1 || endIdx <= startIdx) {
+      throw new Error('Malformed probe frame from MicroPython REPL.');
+    }
+    const jsonText = stdout.slice(startIdx + PROBE_START_MARKER.length, endIdx);
+    return JSON.parse(jsonText) as T;
+  }
+
+  async emergencyStop(board: BoardProfile): Promise<void> {
+    const script = buildMotorSafeZeroScript(board);
+    await this.execRawRepl(script, 2500);
+    this.callbacks.onConsole({
+      kind: 'sys',
+      text: 'E-STOP executed: active loop interrupted and PWM outputs zeroed.',
+    });
+  }
+
+  async softReset(): Promise<void> {
+    await this.enqueue(async () => {
+      await this.writeRaw(`${CTRL_C}${CTRL_B}\r\n${CTRL_D}`);
+    });
+    this.callbacks.onConsole({
+      kind: 'sys',
+      text: 'Soft Reset (Ctrl-D) sent. Board restarting main.py...',
+    });
+  }
+
+  async sendReplCommand(line: string): Promise<void> {
+    this.callbacks.onConsole({ kind: 'in', text: `>>> ${line}` });
+    await this.enqueue(async () => {
+      await this.writeRaw(`${line}\r\n`);
+    });
+  }
+
+  async runSnippet(code: string): Promise<string> {
+    const { stdout, stderr } = await this.execRawRepl(code, 8000);
+    if (stdout.trim()) {
+      this.callbacks.onConsole({ kind: 'out', text: stdout.trimEnd() });
+    }
+    if (stderr.trim()) {
+      this.callbacks.onConsole({ kind: 'err', text: stderr.trimEnd() });
+      throw new Error(stderr.trim());
+    }
+    return stdout;
+  }
+
+  async uploadFile(path: string, content: string): Promise<void> {
+    const bytes = new TextEncoder().encode(content);
+    let binary = '';
+    for (const b of bytes) binary += String.fromCharCode(b);
+    const b64 = btoa(binary);
+    const chunks: string[] = [];
+    for (let i = 0; i < b64.length; i += 240) {
+      chunks.push(b64.slice(i, i + 240));
+    }
+
+    const lines = [
+      'import binascii',
+      `with open(${JSON.stringify(path)}, "wb") as _f:`,
+      ...chunks.map((c) => `    _f.write(binascii.a2b_base64(${JSON.stringify(c)}))`),
+    ];
+    const { stderr } = await this.execRawRepl(lines.join('\n'), 10000);
+    if (stderr.trim()) {
+      throw new Error(stderr.trim());
+    }
+    this.callbacks.onConsole({
+      kind: 'sys',
+      text: `Uploaded ${path} (${bytes.length} bytes) via Raw REPL.`,
+    });
+  }
+
+  async readSystemInfo(): Promise<BoardSystemInfo> {
+    return this.execJsonProbe<BoardSystemInfo>(buildSystemInfoProbe(), 4000);
+  }
+
+  async scanI2C(board: BoardProfile): Promise<ProbedI2CDevice[]> {
+    const res = await this.execJsonProbe<{
+      devices: Array<{
+        busId: string;
+        sda: number;
+        scl: number;
+        soft: boolean;
+        address: number;
+        whoAmI?: Record<string, string>;
+      }>;
+    }>(buildI2CScanProbe(board), 6000);
+
+    return res.devices.map((d) => {
+      const hexAddress = `0x${d.address.toString(16).toUpperCase().padStart(2, '0')}`;
+      const matched = matchKnownI2CDevice(d.address, d.sda, d.scl, d.whoAmI);
+      return {
+        busId: d.busId,
+        sda: d.sda,
+        scl: d.scl,
+        soft: d.soft,
+        address: d.address,
+        hexAddress,
+        knownName: matched.knownName,
+        category: matched.category,
+        whoAmI: d.whoAmI,
+        verification: matched.knownName ? 'confirmed' : 'unknown',
+        suggestedDriver: matched.driverSnippet,
+      };
+    });
+  }
+
+  async probeI2CRegisters(sda: number, scl: number, address: number): Promise<Record<string, string>> {
+    const res = await this.execJsonProbe<{ regs: Record<string, string> }>(
+      buildSingleI2CRegProbe(sda, scl, address),
+      4000
+    );
+    return res.regs;
+  }
+
+  async inspectFilesystem(): Promise<InspectedFileInfo[]> {
+    const res = await this.execJsonProbe<{
+      files: Array<{ path: string; size: number; snippet: string }>;
+    }>(buildFilesystemProbe(), 5000);
+
+    return res.files.map((f) => {
+      const { imports, pinHints } = parsePythonHints(f.snippet);
+      return {
+        path: f.path,
+        size: f.size,
+        imports,
+        pinHints,
+        snippet: f.snippet,
+      };
+    });
+  }
+
+  async samplePins(board: BoardProfile): Promise<RawPinSample[]> {
+    const res = await this.execJsonProbe<{ samples: RawPinSample[] }>(
+      buildPinSampleProbe(board),
+      4000
+    );
+    return res.samples;
+  }
+
+  async setMotor(_motorId: string, pinA: number, pinB: number, speedPct: number, freq = 1000): Promise<void> {
+    const { stderr } = await this.execRawRepl(buildMotorSetScript(pinA, pinB, speedPct, freq), 3000);
+    if (stderr.trim()) throw new Error(stderr.trim());
+  }
+
+  async pulseMotorVerify(_motorId: string, pinA: number, pinB: number, freq = 1000): Promise<void> {
+    const { stderr } = await this.execRawRepl(buildMotorPulseVerifyScript(pinA, pinB, freq), 3500);
+    if (stderr.trim()) throw new Error(stderr.trim());
+  }
+
+  async setServo(_servoId: string, pin: number, angle: number): Promise<void> {
+    const { stderr } = await this.execRawRepl(buildServoSetScript(pin, angle), 3000);
+    if (stderr.trim()) throw new Error(stderr.trim());
+  }
+
+  async sweepServoVerify(_servoId: string, pin: number): Promise<void> {
+    const { stderr } = await this.execRawRepl(buildServoSweepVerifyScript(pin), 3500);
+    if (stderr.trim()) throw new Error(stderr.trim());
+  }
+
+  async beepBuzzer(pin: number, freq = 1760, ms = 140): Promise<void> {
+    const { stderr } = await this.execRawRepl(buildBuzzerBeepScript(pin, freq, ms), 3000);
+    if (stderr.trim()) throw new Error(stderr.trim());
+  }
+
+  async setNeoPixel(pin: number, count: number, rgb: [number, number, number]): Promise<void> {
+    const { stderr } = await this.execRawRepl(buildNeoPixelSetScript(pin, count, rgb[0], rgb[1], rgb[2]), 3000);
+    if (stderr.trim()) throw new Error(stderr.trim());
+  }
+}

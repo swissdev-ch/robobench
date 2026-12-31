@@ -1,0 +1,19 @@
+name: Board Profile Request
+description: Propose a new BoardProfile or I2C peripheral signature for RoboBench
+title: "[Board/Device]: "
+labels: ["hardware-profile"]
+body:
+  - type: input
+    id: board
+    attributes:
+      label: Board or Peripheral Name
+      placeholder: e.g. Maker Pi RP2040 / VL53L1X
+    validations:
+      required: true
+  - type: textarea
+    id: pinout
+    attributes:
+      label: Pinout / I2C Address & WHO_AM_I Details
+      description: List GPIO pins, buses (I2C/SPI/UART/ADC), or I2C address & register signature.
+    validations:
+      required: true
