@@ -1,7 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  Compass,
   Cpu,
   FileSearch,
+  GitBranch,
   Github,
   KeyRound,
   MoreHorizontal,
@@ -26,6 +28,8 @@ interface TopBarProps {
   connectionState: ConnectionState;
   webSerialAllowed: boolean;
   isScanning: boolean;
+  rulesOpen: boolean;
+  onToggleRules: () => void;
   onConnectSerial: () => void;
   onDisconnect: () => void;
   onToggleSimulate: () => void;
@@ -33,6 +37,7 @@ interface TopBarProps {
   onInspectFiles: () => void;
   onEmergencyStop: () => void;
   onSoftReset: () => void;
+  onOpenOverviewGate: () => void;
   onOpenByok: () => void;
   hasByokKey: boolean;
 }
@@ -45,6 +50,8 @@ export const TopBar: React.FC<TopBarProps> = ({
   connectionState,
   webSerialAllowed,
   isScanning,
+  rulesOpen,
+  onToggleRules,
   onConnectSerial,
   onDisconnect,
   onToggleSimulate,
@@ -52,24 +59,25 @@ export const TopBar: React.FC<TopBarProps> = ({
   onInspectFiles,
   onEmergencyStop,
   onSoftReset,
+  onOpenOverviewGate,
   onOpenByok,
   hasByokKey,
 }) => {
   const { locale, setLocale, t } = useI18n();
-  const [toolsOpen, setToolsOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
   const isActive = connectionState === 'connected' || connectionState === 'simulated';
 
   useEffect(() => {
-    if (!toolsOpen) return;
+    if (!menuOpen) return;
     const onDocClick = (e: MouseEvent) => {
       if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        setToolsOpen(false);
+        setMenuOpen(false);
       }
     };
     document.addEventListener('mousedown', onDocClick);
     return () => document.removeEventListener('mousedown', onDocClick);
-  }, [toolsOpen]);
+  }, [menuOpen]);
 
   const statusLabel =
     connectionState === 'connected'
@@ -82,16 +90,16 @@ export const TopBar: React.FC<TopBarProps> = ({
 
   return (
     <header className="topbar">
-      {/* Cluster 1: Brand, Board & Connection */}
-      <div className="topbar-cluster">
-        <div className="brand-mark" title={`${APP_CONFIG.appName} v${APP_CONFIG.version} — ${t.app.subtitle}`}>
-          <Cpu size={14} color="#3B82F6" />
+      {/* Left: Brand, Board & Connection */}
+      <div className="topbar-group">
+        <div className="brand-mark" title={`${APP_CONFIG.appName} v${APP_CONFIG.version}`}>
+          <Cpu size={15} color="#3B82F6" />
           <span>{APP_CONFIG.appName}</span>
         </div>
 
         <select
           className="select"
-          style={{ maxWidth: 185 }}
+          style={{ maxWidth: 180 }}
           aria-label={t.app.manageBoards}
           value={activeBoardId}
           onChange={(e) => onSelectBoard(e.target.value)}
@@ -145,67 +153,22 @@ export const TopBar: React.FC<TopBarProps> = ({
         </button>
       </div>
 
-      {/* Cluster 2: Scan, E-STOP & Secondary Device Tools Menu */}
-      <div className="topbar-cluster topbar-cluster-center">
+      {/* Right: Scan, Rules Drawer, BYOK, Lang, GitHub & Overflow (...) */}
+      <div className="topbar-group">
         <button className="btn" onClick={onScanHardware} disabled={!isActive || isScanning}>
           <Radar size={13} />
           <span>{isScanning ? t.scan.scanning : t.connection.scanHardware}</span>
         </button>
 
         <button
-          className="btn btn-danger"
-          onClick={onEmergencyStop}
-          disabled={!isActive}
-          title={t.connection.estopTitle}
+          className={`btn ${rulesOpen ? 'btn-active' : 'btn-ghost'}`}
+          onClick={onToggleRules}
+          title={t.programming.tabRules}
         >
-          <OctagonX size={13} />
-          <span>{t.connection.estop}</span>
+          <GitBranch size={13} />
+          <span>{t.app.rulesDrawer}</span>
         </button>
 
-        <div className="menu-anchor" ref={menuRef}>
-          <button
-            className="btn btn-icon btn-ghost"
-            onClick={() => setToolsOpen((v) => !v)}
-            title={t.hardware.moreTools}
-            aria-label={t.hardware.moreTools}
-            aria-expanded={toolsOpen}
-          >
-            <MoreHorizontal size={15} />
-          </button>
-
-          {toolsOpen && (
-            <div className="menu-popover" role="menu">
-              <button
-                className="menu-item"
-                role="menuitem"
-                disabled={!isActive || isScanning}
-                onClick={() => {
-                  setToolsOpen(false);
-                  onInspectFiles();
-                }}
-              >
-                <FileSearch size={13} />
-                <span>{t.connection.inspectFiles}</span>
-              </button>
-              <button
-                className="menu-item"
-                role="menuitem"
-                disabled={!isActive}
-                onClick={() => {
-                  setToolsOpen(false);
-                  onSoftReset();
-                }}
-              >
-                <RotateCcw size={13} />
-                <span>{t.connection.softReset}</span>
-              </button>
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* Cluster 3: BYOK AI, Language & GitHub */}
-      <div className="topbar-cluster topbar-cluster-right">
         <button
           className={`btn ${hasByokKey ? 'btn-active' : 'btn-ghost'}`}
           onClick={onOpenByok}
@@ -215,7 +178,9 @@ export const TopBar: React.FC<TopBarProps> = ({
           <span>{t.app.byokSettings}</span>
         </button>
 
-        <div className="seg-toggle" role="group" aria-label="Language">
+        <div className="topbar-divider" />
+
+        <div className="seg-toggle seg-toggle-sm" role="group" aria-label="Language">
           <button
             type="button"
             className={locale === 'de' ? 'active' : ''}
@@ -242,6 +207,72 @@ export const TopBar: React.FC<TopBarProps> = ({
           <Github size={13} />
           <span>{t.app.starOnGithub}</span>
         </a>
+
+        {/* Compact Overflow Menu: E-Stop, Soft-Reset, Inspect Files, Overview */}
+        <div className="menu-anchor" ref={menuRef}>
+          <button
+            className="btn btn-icon btn-ghost"
+            onClick={() => setMenuOpen((v) => !v)}
+            title={t.hardware.moreTools}
+            aria-label={t.hardware.moreTools}
+            aria-expanded={menuOpen}
+          >
+            <MoreHorizontal size={16} />
+          </button>
+
+          {menuOpen && (
+            <div className="menu-popover" role="menu">
+              <button
+                className="menu-item danger"
+                role="menuitem"
+                disabled={!isActive}
+                onClick={() => {
+                  setMenuOpen(false);
+                  onEmergencyStop();
+                }}
+              >
+                <OctagonX size={13} />
+                <span>{t.connection.estop}</span>
+              </button>
+              <button
+                className="menu-item"
+                role="menuitem"
+                disabled={!isActive}
+                onClick={() => {
+                  setMenuOpen(false);
+                  onSoftReset();
+                }}
+              >
+                <RotateCcw size={13} />
+                <span>{t.connection.softReset}</span>
+              </button>
+              <button
+                className="menu-item"
+                role="menuitem"
+                disabled={!isActive || isScanning}
+                onClick={() => {
+                  setMenuOpen(false);
+                  onInspectFiles();
+                }}
+              >
+                <FileSearch size={13} />
+                <span>{t.connection.inspectFiles}</span>
+              </button>
+              <div className="menu-sep" />
+              <button
+                className="menu-item"
+                role="menuitem"
+                onClick={() => {
+                  setMenuOpen(false);
+                  onOpenOverviewGate();
+                }}
+              >
+                <Compass size={13} />
+                <span>{t.app.overview}</span>
+              </button>
+            </div>
+          )}
+        </div>
       </div>
     </header>
   );

@@ -4,8 +4,39 @@ export const de: TranslationDict = {
   app: {
     subtitle: 'MicroPython Hardware-Workbench',
     starOnGithub: 'Auf GitHub markieren',
-    byokSettings: 'BYOK KI',
+    byokSettings: 'BYOK',
     manageBoards: 'Boards',
+    rulesDrawer: 'Regeln',
+    overview: 'Übersicht',
+    openWorkbench: 'Zur Konsole',
+    openSimulated: 'Im Simulationsmodus öffnen',
+    entryTagline:
+      'Browser-native Hardware-Testbank und MicroPython-Workbench für Cytron Robo Pico, Raspberry Pi Pico und eigene Boards — lokales Web Serial, kein Tracking.',
+    capScanTitle: 'Auto-Scan & Live-Telemetrie',
+    capScanDesc:
+      'Isolierter Raw-REPL I2C-/WHO_AM_I-Scan, Dateisystem-Importanalyse und Live-GPIO/ADC-Aktivitäts-Delta.',
+    capPartsTitle: 'Realistische Teile & Bewegung',
+    capPartsDesc:
+      'Live-CAD-Animationen für DC-Getriebemotoren, Servos, Ultraschall-Sensoren, Farb-/IR-Module und Onboard-I/O.',
+    capRulesTitle: 'Visuelle Regeln & MicroPython',
+    capRulesDesc:
+      'Kompakte Wenn-Dann-Sonst-Regeln direkt synchronisiert in eigenständigen main.py-Code mit 1-Klick-Upload.',
+    capAiTitle: 'Foto + BYOK KI-Fallback',
+    capAiDesc:
+      'Open-World-Verdrahtungsanalyse mit eigenem API-Key (sessionStorage) — immer als ungeprüft markiert bis zum Live-Test.',
+    tabHardware: 'Hardware',
+    tabScanAi: 'Scan & KI',
+    tabCode: 'Code',
+    tabOverview: 'Übersicht',
+    viewParts: 'Komponenten',
+    viewSchematic: 'Schaltplan',
+    railActuators: 'Aktoren',
+    railSensors: 'Sensoren',
+    railOnboard: 'Onboard',
+    railPorts: 'Ports & Entwurf',
+    consoleCollapsed: 'Serieller REPL',
+    consoleExpand: 'Konsole öffnen',
+    consoleCollapse: 'Konsole schliessen',
   },
   connection: {
     disconnected: 'Getrennt',

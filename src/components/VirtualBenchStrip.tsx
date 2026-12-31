@@ -40,14 +40,10 @@ export const VirtualBenchStrip: React.FC<VirtualBenchStripProps> = ({
   const { t } = useI18n();
 
   return (
-    <div>
-      <div className="banner-strip sim">
-        <div className="flex-row">
+    <div className="sim-inline-bar">
+      <div className="sim-inline-controls">
+        <span className="sim-inline-item" style={{ color: '#7dd3fc' }}>
           <Activity size={13} />
-          <span className="mono" style={{ fontSize: 11.5, fontWeight: 600 }}>
-            {t.sim.bannerTitle}
-          </span>
-          <span style={{ color: 'var(--border-strong)' }}>|</span>
           <select
             className="select-quiet"
             aria-label={t.sim.scenarioLabel}
@@ -57,27 +53,13 @@ export const VirtualBenchStrip: React.FC<VirtualBenchStripProps> = ({
             <option value="robo-pico-wro">{t.sim.scenarioRoboPico}</option>
             <option value="generic-rp2040">{t.sim.scenarioGeneric}</option>
           </select>
-        </div>
+        </span>
 
-        <button
-          className={`btn btn-sm ${simRulesRunning ? 'btn-ok' : 'btn-primary'}`}
-          onClick={onToggleSimRules}
-        >
-          {simRulesRunning ? <Square size={10} /> : <Play size={10} />}
-          <span>{simRulesRunning ? t.sim.stopRuleLoop : t.sim.liveRuleLoop}</span>
-        </button>
-      </div>
-
-      <div className="sim-bench-strip">
-        <div className="sim-control-cell">
-          <div className="flex-between">
-            <span className="field-label">{t.sim.ultrasonicCm}</span>
-            <span className="mono" style={{ fontSize: 11.5, color: 'var(--accent-bright)' }}>
-              {telemetry.ultrasonicCm.toFixed(1)} cm
-            </span>
-          </div>
+        <span className="sim-inline-item">
+          <span className="field-label">Ultra</span>
           <input
             className="range-input"
+            style={{ width: 84 }}
             type="range"
             min={2}
             max={120}
@@ -85,84 +67,75 @@ export const VirtualBenchStrip: React.FC<VirtualBenchStripProps> = ({
             value={telemetry.ultrasonicCm}
             onChange={(e) => onUpdateSensor({ ultrasonicCm: Number(e.target.value) })}
           />
-        </div>
+          <span className="mono" style={{ minWidth: 46 }}>
+            {telemetry.ultrasonicCm.toFixed(0)}cm
+          </span>
+        </span>
 
-        <div className="sim-control-cell">
-          <div className="flex-between">
-            <span className="field-label">{t.sim.colorSensor}</span>
-            <span className="mono" style={{ fontSize: 11 }}>
-              {telemetry.colorLabel.toUpperCase()}
-            </span>
-          </div>
-          <div className="flex-row" style={{ gap: 4 }}>
-            {COLOR_SWATCHES.map((sw) => {
-              const active = telemetry.colorLabel === sw.labelKey;
-              return (
-                <button
-                  key={sw.labelKey}
-                  type="button"
-                  className={`btn btn-sm ${active ? 'btn-active' : 'btn-ghost'}`}
-                  style={{ flex: 1, padding: 0 }}
-                  onClick={() => onUpdateSensor({ colorRgb: sw.rgb })}
-                >
-                  <span
-                    style={{
-                      width: 9,
-                      height: 9,
-                      background: sw.hex,
-                      border: '1px solid var(--border-strong)',
-                      display: 'inline-block',
-                    }}
-                  />
-                </button>
-              );
-            })}
-          </div>
-        </div>
+        <span className="sim-inline-item">
+          <span className="field-label">RGB</span>
+          {COLOR_SWATCHES.map((sw) => (
+            <button
+              key={sw.labelKey}
+              type="button"
+              className={`btn btn-icon-sm ${telemetry.colorLabel === sw.labelKey ? 'btn-active' : 'btn-ghost'}`}
+              onClick={() => onUpdateSensor({ colorRgb: sw.rgb })}
+              title={sw.labelKey}
+            >
+              <span
+                style={{
+                  width: 9,
+                  height: 9,
+                  background: sw.hex,
+                  border: '1px solid var(--border-strong)',
+                  display: 'inline-block',
+                }}
+              />
+            </button>
+          ))}
+        </span>
 
-        <div className="sim-control-cell">
-          <div className="flex-between">
-            <span className="field-label">{t.sim.reflectanceAdc}</span>
-            <span className="mono" style={{ fontSize: 11 }}>
-              {telemetry.reflectanceAdc}{' '}
-              <span style={{ color: telemetry.reflectanceIsBlack ? '#F59E0B' : 'var(--text-muted)' }}>
-                {telemetry.reflectanceIsBlack ? t.sim.blackDetected : t.sim.whiteDetected}
-              </span>
-            </span>
-          </div>
+        <span className="sim-inline-item">
+          <span className="field-label">IR</span>
           <input
             className="range-input"
+            style={{ width: 84 }}
             type="range"
             min={0}
             max={65535}
-            step={512}
+            step={1024}
             value={telemetry.reflectanceAdc}
             onChange={(e) => onUpdateSensor({ reflectanceAdc: Number(e.target.value) })}
           />
-        </div>
+          <span className="mono" style={{ minWidth: 32, color: telemetry.reflectanceIsBlack ? '#F59E0B' : 'var(--text-muted)' }}>
+            {telemetry.reflectanceIsBlack ? 'BLK' : 'WHT'}
+          </span>
+        </span>
 
-        <div className="sim-control-cell">
-          <div className="flex-between">
-            <span className="field-label">{t.sim.buttons}</span>
-          </div>
-          <div className="flex-row" style={{ gap: 6 }}>
-            {(['BTN1', 'BTN2'] as const).map((btnId) => {
-              const pressed = Boolean(telemetry.buttons[btnId]);
-              return (
-                <button
-                  key={btnId}
-                  type="button"
-                  className={`btn btn-sm mono ${pressed ? 'btn-active' : 'btn-ghost'}`}
-                  style={{ flex: 1 }}
-                  onClick={() => onUpdateSensor({ buttonId: btnId, buttonPressed: !pressed })}
-                >
-                  {btnId}: {pressed ? '0' : '1'}
-                </button>
-              );
-            })}
-          </div>
-        </div>
+        <span className="sim-inline-item">
+          {(['BTN1', 'BTN2'] as const).map((btnId) => {
+            const pressed = Boolean(telemetry.buttons[btnId]);
+            return (
+              <button
+                key={btnId}
+                type="button"
+                className={`btn btn-sm mono ${pressed ? 'btn-active' : 'btn-ghost'}`}
+                onClick={() => onUpdateSensor({ buttonId: btnId, buttonPressed: !pressed })}
+              >
+                {btnId}
+              </button>
+            );
+          })}
+        </span>
       </div>
+
+      <button
+        className={`btn btn-sm ${simRulesRunning ? 'btn-ok' : 'btn-primary'}`}
+        onClick={onToggleSimRules}
+      >
+        {simRulesRunning ? <Square size={10} /> : <Play size={10} />}
+        <span>{simRulesRunning ? t.sim.stopRuleLoop : t.sim.liveRuleLoop}</span>
+      </button>
     </div>
   );
 };

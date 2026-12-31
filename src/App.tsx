@@ -1,5 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle } from 'lucide-react';
+import {
+  AlertTriangle,
+  Code2,
+  Compass,
+  Cpu,
+  Layers,
+  Radar,
+  Workflow,
+} from 'lucide-react';
 import {
   adaptScriptToPortsWithByok,
   analyzeWiringPhotoWithByok,
@@ -26,12 +34,18 @@ import type {
   VerificationState,
   WiringDraftMapping,
 } from './boards/types';
+import { BoardDiagram } from './components/BoardDiagram';
 import { BoardManagerModal } from './components/BoardManagerModal';
+import { BottomBar } from './components/BottomBar';
 import { ByokDrawer } from './components/ByokDrawer';
-import { Footer } from './components/Footer';
-import { HardwarePanel, type HardwareTabId } from './components/HardwarePanel';
+import { CodeStage } from './components/CodeStage';
+import { EntryGate } from './components/EntryGate';
 import { LegalModal, type LegalModalKind } from './components/LegalModal';
-import { ProgrammingPanel, type ProgramTabId } from './components/ProgrammingPanel';
+import { OverviewContent } from './components/OverviewContent';
+import { PortRail } from './components/PortRail';
+import { RealisticPartStage } from './components/RealisticPartStage';
+import { RulesDrawer } from './components/RulesDrawer';
+import { ScanAndAiStage } from './components/ScanAndAiStage';
 import { TopBar } from './components/TopBar';
 import { VirtualBenchStrip } from './components/VirtualBenchStrip';
 import { useI18n } from './i18n';
@@ -54,6 +68,11 @@ import {
 } from './serial/types';
 import { WebSerialTransport } from './serial/webSerialTransport';
 
+type StageTab = 'hardware' | 'scan' | 'code' | 'overview';
+type HardwareViewMode = 'parts' | 'schematic';
+
+const ENTRY_STORAGE_KEY = 'robobench_entered_v1';
+
 const INITIAL_TELEMETRY: LiveTelemetry = {
   ultrasonicCm: 34.0,
   colorRgb: [48, 72, 196],
@@ -69,14 +88,24 @@ const INITIAL_TELEMETRY: LiveTelemetry = {
 };
 
 function nowTimestamp(): string {
-  const d = new Date();
-  return d.toTimeString().slice(0, 8);
+  return new Date().toTimeString().slice(0, 8);
+}
+
+function readHasEntered(): boolean {
+  try {
+    return window.localStorage.getItem(ENTRY_STORAGE_KEY) === '1';
+  } catch {
+    return false;
+  }
 }
 
 export const App: React.FC = () => {
   const { t } = useI18n();
   const serialCapability = useMemo(() => checkWebSerialCapability(), []);
   const webSerialAllowed = serialCapability.supported && serialCapability.secureContext;
+
+  // First-Visit Entry Gate
+  const [enteredWorkbench, setEnteredWorkbench] = useState<boolean>(() => readHasEntered());
 
   // Board Profiles
   const [customBoards, setCustomBoards] = useState<BoardProfile[]>(() => loadCustomBoards());
@@ -90,6 +119,13 @@ export const App: React.FC = () => {
     () => boards.find((b) => b.id === activeBoardId) ?? ROBO_PICO_PROFILE,
     [boards, activeBoardId]
   );
+
+  // Calm Navigation & Collapsible Drawers (collapsed by default for breathing room)
+  const [stageTab, setStageTab] = useState<StageTab>('hardware');
+  const [hardwareView, setHardwareView] = useState<HardwareViewMode>('parts');
+  const [selectedPartId, setSelectedPartId] = useState<string>('M1');
+  const [rulesDrawerOpen, setRulesDrawerOpen] = useState<boolean>(false);
+  const [consoleOpen, setConsoleOpen] = useState<boolean>(false);
 
   // Connection & Transport
   const [connectionState, setConnectionState] = useState<ConnectionState>('disconnected');
@@ -116,9 +152,7 @@ export const App: React.FC = () => {
   const [isAnalyzingPhoto, setIsAnalyzingPhoto] = useState(false);
   const [photoError, setPhotoError] = useState<string | null>(null);
 
-  // Programming Workspace
-  const [hardwareTab, setHardwareTab] = useState<HardwareTabId>('bench');
-  const [programTab, setProgramTab] = useState<ProgramTabId>('rules');
+  // Rules & MicroPython Code Sync
   const [rules, setRules] = useState<AutomationRule[]>(DEFAULT_WRO_RULES);
   const [detached, setDetached] = useState(false);
   const [manualCode, setManualCode] = useState(() =>
@@ -138,7 +172,7 @@ export const App: React.FC = () => {
       id: 'init-1',
       ts: nowTimestamp(),
       kind: 'sys',
-      text: 'RoboBench initialized. Connect a MicroPython board via USB Web Serial or click Simulate.',
+      text: 'RoboBench ready. Connect via Web Serial or enable Simulated Mode.',
     },
   ]);
 
@@ -148,6 +182,7 @@ export const App: React.FC = () => {
   const [boardManagerOpen, setBoardManagerOpen] = useState(false);
   const [legalModal, setLegalModal] = useState<LegalModalKind>(null);
 
+  const isActive = connectionState === 'connected' || connectionState === 'simulated';
   const hasByokReady = useMemo(() => {
     const preset = AI_PROVIDER_PRESETS[byokSettings.provider];
     return !preset.requiresKey || byokSettings.apiKey.trim().length > 0;
@@ -175,7 +210,43 @@ export const App: React.FC = () => {
     setConnectionState('disconnected');
   }, []);
 
-  // Connect real Pico via Web Serial
+  const handleToggleSimulate = useCallback(async () => {
+    if (connectionState === 'simulated') {
+      await teardownTransport();
+      return;
+    }
+    await teardownTransport();
+    const sim = new SimulatedPicoTransport(
+      {
+        onConsole: appendConsole,
+        onDisconnect: () => {
+          transportRef.current = null;
+          simTransportRef.current = null;
+          setConnectionState('disconnected');
+        },
+        onTelemetry: setTelemetry,
+      },
+      simScenario
+    );
+    await sim.connect();
+    transportRef.current = sim;
+    simTransportRef.current = sim;
+    setConnectionState('simulated');
+  }, [connectionState, teardownTransport, appendConsole, simScenario]);
+
+  const handleOpenFromEntry = async (startSimulated = false) => {
+    try {
+      window.localStorage.setItem(ENTRY_STORAGE_KEY, '1');
+    } catch {
+      // Ignore
+    }
+    setEnteredWorkbench(true);
+    setStageTab('hardware');
+    if (startSimulated && connectionState !== 'simulated') {
+      await handleToggleSimulate();
+    }
+  };
+
   const handleConnectSerial = async () => {
     try {
       await teardownTransport();
@@ -199,43 +270,13 @@ export const App: React.FC = () => {
     }
   };
 
-  // Toggle Simulated Mode
-  const handleToggleSimulate = async () => {
-    if (connectionState === 'simulated') {
-      await teardownTransport();
-      return;
-    }
-    await teardownTransport();
-    const sim = new SimulatedPicoTransport(
-      {
-        onConsole: appendConsole,
-        onDisconnect: () => {
-          transportRef.current = null;
-          simTransportRef.current = null;
-          setConnectionState('disconnected');
-        },
-        onTelemetry: setTelemetry,
-      },
-      simScenario
-    );
-    await sim.connect();
-    transportRef.current = sim;
-    simTransportRef.current = sim;
-    setConnectionState('simulated');
-  };
-
   const handleChangeSimScenario = (next: SimScenarioId) => {
     setSimScenario(next);
     simTransportRef.current?.setScenario(next);
-    if (next === 'generic-rp2040') {
-      setActiveBoardId('generic-micropython-rp2040');
-    } else {
-      setActiveBoardId(ROBO_PICO_PROFILE.id);
-    }
+    setActiveBoardId(next === 'generic-rp2040' ? 'generic-micropython-rp2040' : ROBO_PICO_PROFILE.id);
     appendConsole({ kind: 'sys', text: `Switched virtual scenario -> ${next}` });
   };
 
-  // Evaluate rules continuously when Simulated Rule Loop is active
   const applyRuleActionInSim = useCallback(
     (action: RuleAction, sim: SimulatedPicoTransport) => {
       switch (action.target) {
@@ -289,12 +330,12 @@ export const App: React.FC = () => {
     return () => window.clearInterval(timer);
   }, [simRulesRunning, connectionState, rules, applyRuleActionInSim]);
 
-  // Stage 1: Full Hardware Auto-Scan
+  // Stage 1 Scan
   const handleRunFullScan = async () => {
     const tr = transportRef.current;
     if (!tr) return;
     setIsScanning(true);
-    setHardwareTab('scan');
+    setStageTab('scan');
     try {
       const [info, devices, files] = await Promise.all([
         tr.readSystemInfo(),
@@ -306,11 +347,9 @@ export const App: React.FC = () => {
       setInspectedFiles(files);
       setAutoGenericBoard(createAutoDiscoveredProfile(info));
 
-      // Mark detected known I2C color sensor as confirmed automatically
       if (devices.some((d) => d.address === 0x10)) {
         setVerificationMap((prev) => ({ ...prev, 'sensor-color': 'confirmed' }));
       }
-
       appendConsole({
         kind: 'sys',
         text: `Stage 1 scan complete: ${info.machine}, ${devices.length} I2C device(s), ${files.length} file(s).`,
@@ -318,7 +357,7 @@ export const App: React.FC = () => {
     } catch (err) {
       appendConsole({
         kind: 'err',
-        text: `Hardware scan failed: ${err instanceof Error ? err.message : String(err)}`,
+        text: `Scan failed: ${err instanceof Error ? err.message : String(err)}`,
       });
     } finally {
       setIsScanning(false);
@@ -329,15 +368,15 @@ export const App: React.FC = () => {
     const tr = transportRef.current;
     if (!tr) return;
     setIsScanning(true);
-    setHardwareTab('scan');
+    setStageTab('scan');
     try {
       const files = await tr.inspectFilesystem();
       setInspectedFiles(files);
-      appendConsole({ kind: 'sys', text: `Inspected ${files.length} file(s) on board filesystem.` });
+      appendConsole({ kind: 'sys', text: `Inspected ${files.length} file(s) on board.` });
     } catch (err) {
       appendConsole({
         kind: 'err',
-        text: `Filesystem inspect failed: ${err instanceof Error ? err.message : String(err)}`,
+        text: `File inspect failed: ${err instanceof Error ? err.message : String(err)}`,
       });
     } finally {
       setIsScanning(false);
@@ -354,48 +393,35 @@ export const App: React.FC = () => {
           d.busId === device.busId && d.address === device.address ? { ...d, whoAmI: regs } : d
         )
       );
-      appendConsole({
-        kind: 'sys',
-        text: `Probed registers @ ${device.hexAddress}: ${JSON.stringify(regs)}`,
-      });
+      appendConsole({ kind: 'sys', text: `Regs @ ${device.hexAddress}: ${JSON.stringify(regs)}` });
     } catch (err) {
-      appendConsole({
-        kind: 'err',
-        text: `Register probe failed: ${err instanceof Error ? err.message : String(err)}`,
-      });
+      appendConsole({ kind: 'err', text: String(err) });
     }
   };
 
   const handleSuggestDriver = async (device: ProbedI2CDevice) => {
-    setProgramTab('code');
+    setStageTab('code');
     if (hasByokReady) {
       setIsAiBusy(true);
       try {
         const snippet = await suggestDriverWithByok(byokSettings, device, activeBoard);
         setDetached(true);
         setManualCode(snippet);
-        appendConsole({
-          kind: 'sys',
-          text: `BYOK AI generated driver probe for ${device.hexAddress}.`,
-        });
+        appendConsole({ kind: 'sys', text: `BYOK AI generated driver for ${device.hexAddress}.` });
         return;
       } catch (err) {
         appendConsole({
           kind: 'err',
-          text: `BYOK driver assist failed (falling back to template): ${err instanceof Error ? err.message : String(err)}`,
+          text: `BYOK assist failed (using template): ${err instanceof Error ? err.message : String(err)}`,
         });
       } finally {
         setIsAiBusy(false);
       }
     }
-
     if (device.suggestedDriver) {
       setDetached(true);
       setManualCode(device.suggestedDriver);
-      appendConsole({
-        kind: 'sys',
-        text: `Inserted registry probe/driver template for ${device.hexAddress}.`,
-      });
+      appendConsole({ kind: 'sys', text: `Inserted probe template for ${device.hexAddress}.` });
     }
   };
 
@@ -415,15 +441,9 @@ export const App: React.FC = () => {
           reacting: false,
         }))
       );
-      appendConsole({
-        kind: 'sys',
-        text: `Baseline captured across ${samples.length} GPIO/ADC pin(s). Trigger a sensor and click Sample Delta.`,
-      });
+      appendConsole({ kind: 'sys', text: `Baseline captured across ${samples.length} pins.` });
     } catch (err) {
-      appendConsole({
-        kind: 'err',
-        text: `Baseline capture failed: ${err instanceof Error ? err.message : String(err)}`,
-      });
+      appendConsole({ kind: 'err', text: String(err) });
     }
   };
 
@@ -437,34 +457,21 @@ export const App: React.FC = () => {
         const baseVal = base ? base.value : cur.value;
         const delta = cur.value - baseVal;
         const reacting = cur.mode === 'ADC' ? Math.abs(delta) >= 2500 : delta !== 0;
-        return {
-          pin: cur.pin,
-          mode: cur.mode,
-          baseline: baseVal,
-          current: cur.value,
-          delta,
-          reacting,
-        };
+        return { pin: cur.pin, mode: cur.mode, baseline: baseVal, current: cur.value, delta, reacting };
       });
       merged.sort((a, b) => Number(b.reacting) - Number(a.reacting));
       setDeltaSamples(merged);
-      const reactingPins = merged.filter((m) => m.reacting).map((m) => `GP${m.pin}`);
+      const hit = merged.filter((m) => m.reacting).map((m) => `GP${m.pin}`);
       appendConsole({
         kind: 'sys',
-        text:
-          reactingPins.length > 0
-            ? `Activity delta detected on: ${reactingPins.join(', ')}`
-            : 'No significant GPIO/ADC delta detected.',
+        text: hit.length > 0 ? `Activity delta on: ${hit.join(', ')}` : 'No GPIO/ADC delta detected.',
       });
     } catch (err) {
-      appendConsole({
-        kind: 'err',
-        text: `Delta scan failed: ${err instanceof Error ? err.message : String(err)}`,
-      });
+      appendConsole({ kind: 'err', text: String(err) });
     }
   };
 
-  // Actuator & Stage 3 Verification Handlers
+  // Actuators
   const handleSetMotor = async (motorId: string, speedPct: number) => {
     const m = activeBoard.motors.find((x) => x.id === motorId);
     const tr = transportRef.current;
@@ -523,15 +530,13 @@ export const App: React.FC = () => {
         buzzerActive: false,
       }));
     } catch (err) {
-      appendConsole({ kind: 'err', text: `E-STOP error: ${err instanceof Error ? err.message : String(err)}` });
+      appendConsole({ kind: 'err', text: String(err) });
     }
   };
 
   const handleSoftReset = async () => {
-    const tr = transportRef.current;
-    if (!tr) return;
     try {
-      await tr.softReset();
+      await transportRef.current?.softReset();
     } catch (err) {
       appendConsole({ kind: 'err', text: String(err) });
     }
@@ -558,17 +563,14 @@ export const App: React.FC = () => {
     }
   };
 
-  // Stage 2 Photo / BYOK Analysis
+  // Stage 2 Photo / BYOK
   const handleAnalyzePhoto = async (imageDataUrl: string, notes: string) => {
     setPhotoError(null);
     setIsAnalyzingPhoto(true);
     try {
       const draft = await analyzeWiringPhotoWithByok(byokSettings, imageDataUrl, activeBoard, notes);
       setWiringDraft(draft);
-      appendConsole({
-        kind: 'sys',
-        text: `Stage 2 BYOK draft received: ${draft.boardGuess} (${draft.pinAssignments.length} unverified items).`,
-      });
+      appendConsole({ kind: 'sys', text: `BYOK draft received: ${draft.boardGuess}.` });
     } catch (err) {
       setPhotoError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -578,12 +580,8 @@ export const App: React.FC = () => {
 
   const handleLoadDemoDraft = () => {
     setPhotoError(null);
-    const draft = createDemoWiringDraft(activeBoard);
-    setWiringDraft(draft);
-    appendConsole({
-      kind: 'sys',
-      text: 'Loaded Stage 2 demo wiring draft (all entries unverified — confirm in Stage 3).',
-    });
+    setWiringDraft(createDemoWiringDraft(activeBoard));
+    appendConsole({ kind: 'sys', text: 'Loaded Stage 2 demo wiring draft (all unverified).' });
   };
 
   const handleUpdateDraftAssignment = (id: string, patch: Partial<DraftPinAssignment>) => {
@@ -599,21 +597,25 @@ export const App: React.FC = () => {
 
   const handleApplyDraftToPanel = () => {
     if (!wiringDraft) return;
-    setAppliedDraftItems(
-      wiringDraft.pinAssignments.map((item) => ({ ...item, verification: 'unverified' }))
-    );
-    setHardwareTab('bench');
+    const unverified = wiringDraft.pinAssignments.map((item) => ({
+      ...item,
+      verification: 'unverified' as const,
+    }));
+    setAppliedDraftItems(unverified);
+    if (unverified[0]) {
+      setSelectedPartId(unverified[0].id);
+    }
+    setStageTab('hardware');
+    setHardwareView('parts');
     appendConsole({
       kind: 'sys',
-      text: `Applied ${wiringDraft.pinAssignments.length} unverified draft item(s) to Hardware Panel for Stage 3 verification.`,
+      text: `Added ${unverified.length} unverified draft port(s) to Left Rail for Stage 3 verification.`,
     });
   };
 
-  // Programming Actions
+  // Code Actions
   const handleToggleDetached = (nextDetached: boolean) => {
-    if (nextDetached) {
-      setManualCode(generatedCode);
-    }
+    if (nextDetached) setManualCode(generatedCode);
     setDetached(nextDetached);
   };
 
@@ -645,18 +647,15 @@ export const App: React.FC = () => {
       const adapted = await adaptScriptToPortsWithByok(byokSettings, activeCode, activeBoard);
       setDetached(true);
       setManualCode(adapted);
-      appendConsole({ kind: 'sys', text: `BYOK AI adapted script to ${activeBoard.name} pins.` });
+      appendConsole({ kind: 'sys', text: `Adapted script to ${activeBoard.name}.` });
     } catch (err) {
-      appendConsole({
-        kind: 'err',
-        text: `BYOK script adaptation failed: ${err instanceof Error ? err.message : String(err)}`,
-      });
+      appendConsole({ kind: 'err', text: String(err) });
     } finally {
       setIsAiBusy(false);
     }
   };
 
-  // Board Manager handlers
+  // Board & BYOK Persistence
   const handleSaveCustomBoard = (board: BoardProfile) => {
     setCustomBoards((prev) => {
       const exists = prev.some((b) => b.id === board.id);
@@ -672,12 +671,9 @@ export const App: React.FC = () => {
       saveCustomBoards(next);
       return next;
     });
-    if (activeBoardId === id) {
-      setActiveBoardId(ROBO_PICO_PROFILE.id);
-    }
+    if (activeBoardId === id) setActiveBoardId(ROBO_PICO_PROFILE.id);
   };
 
-  // BYOK Settings Handlers
   const handleSaveByok = (next: ByokSettings) => {
     saveByokSettings(next);
     setByokSettings(next);
@@ -687,6 +683,36 @@ export const App: React.FC = () => {
     clearByokKey();
     setByokSettings((prev) => ({ ...prev, apiKey: '' }));
   };
+
+  // Resolve active part title & pins for the Hardware Stage header
+  const partMeta = useMemo(() => {
+    const motor = activeBoard.motors.find((m) => m.id === selectedPartId);
+    if (motor) return { title: motor.label, sub: `GP${motor.pinA} / GP${motor.pinB} · PWM ${motor.pwmFreq} Hz` };
+    const servo = activeBoard.servos.find((s) => s.id === selectedPartId);
+    if (servo) return { title: servo.label, sub: `GP${servo.pin} · 50 Hz Servo PWM` };
+    const btn = activeBoard.buttons.find((b) => b.id === selectedPartId);
+    if (btn) return { title: btn.label, sub: `GP${btn.pin} · Active-Low Pull-Up` };
+    if (selectedPartId === 'sensor-ultra') return { title: 'Ultrasonic (HC-SR04)', sub: 'Grove 2 · GP3 TRIG / GP2 ECHO' };
+    if (selectedPartId === 'sensor-color') return { title: 'Color Sensor (VEML6040)', sub: 'Grove 5 · SoftI2C GP6/GP26 @ 0x10' };
+    if (selectedPartId === 'sensor-reflect') return { title: 'IR Reflectance Sensor', sub: 'Grove 6 · GP27 (ADC1)' };
+    if (selectedPartId === 'NEOPIXEL') return { title: 'Onboard NeoPixel RGB', sub: `GP${activeBoard.neopixel?.pin ?? 18} · WS2812 x${activeBoard.neopixel?.count ?? 2}` };
+    if (selectedPartId === 'BUZZER') return { title: 'Piezo Buzzer', sub: `GP${activeBoard.buzzer?.pin ?? 22} · PWM Tone` };
+    const grove = activeBoard.grovePorts.find((g) => g.id === selectedPartId);
+    if (grove) return { title: grove.label, sub: `GP${grove.pins[0]} / GP${grove.pins[1]} · ${grove.capabilities.join(', ')}` };
+    const draft = appliedDraftItems.find((d) => d.id === selectedPartId);
+    if (draft) return { title: draft.deviceName, sub: `${draft.portOrPins} · AI Draft` };
+    return { title: activeBoard.name, sub: activeBoard.mcu };
+  }, [activeBoard, selectedPartId, appliedDraftItems]);
+
+  // First-visit calm Entry Gate
+  if (!enteredWorkbench) {
+    return (
+      <>
+        <EntryGate onOpenWorkbench={handleOpenFromEntry} onOpenLegal={setLegalModal} />
+        <LegalModal kind={legalModal} onClose={() => setLegalModal(null)} />
+      </>
+    );
+  }
 
   return (
     <div className="app-shell">
@@ -698,6 +724,8 @@ export const App: React.FC = () => {
         connectionState={connectionState}
         webSerialAllowed={webSerialAllowed}
         isScanning={isScanning}
+        rulesOpen={rulesDrawerOpen}
+        onToggleRules={() => setRulesDrawerOpen((v) => !v)}
         onConnectSerial={handleConnectSerial}
         onDisconnect={teardownTransport}
         onToggleSimulate={handleToggleSimulate}
@@ -705,11 +733,12 @@ export const App: React.FC = () => {
         onInspectFiles={handleInspectFiles}
         onEmergencyStop={handleEmergencyStop}
         onSoftReset={handleSoftReset}
+        onOpenOverviewGate={() => setEnteredWorkbench(false)}
         onOpenByok={() => setByokOpen(true)}
         hasByokKey={hasByokReady}
       />
 
-      {/* Web Serial / HTTPS Gate Banner */}
+      {/* Web Serial / HTTPS Gate Notice */}
       {!webSerialAllowed && connectionState !== 'simulated' && (
         <div className="banner-strip warn">
           <div className="flex-row">
@@ -726,7 +755,7 @@ export const App: React.FC = () => {
         </div>
       )}
 
-      {/* Interactive Virtual Bench Strip in Simulated Mode */}
+      {/* Compact Single-Row Virtual Bench Bar in Simulated Mode */}
       {connectionState === 'simulated' && (
         <VirtualBenchStrip
           scenario={simScenario}
@@ -738,76 +767,220 @@ export const App: React.FC = () => {
         />
       )}
 
-      {/* Main Split Engineering Workspace */}
-      <main className="workbench-main">
-        <HardwarePanel
-          activeTab={hardwareTab}
-          onChangeTab={setHardwareTab}
+      {/* Calm Two-Pane Main Workspace (+ Optional Collapsible Right Rules Drawer) */}
+      <div className="workbench-body">
+        <PortRail
           board={activeBoard}
-          connectionState={connectionState}
           telemetry={telemetry}
+          selectedPartId={selectedPartId}
           verificationMap={verificationMap}
-          onSetVerification={(id, state) =>
-            setVerificationMap((prev) => ({ ...prev, [id]: state }))
-          }
-          onSetMotor={handleSetMotor}
-          onPulseMotor={handlePulseMotor}
-          onSetServo={handleSetServo}
-          onSweepServo={handleSweepServo}
-          onStopAllMotors={handleEmergencyStop}
-          onBeepBuzzer={handleBeepBuzzer}
-          onSetNeoPixel={handleSetNeoPixel}
-          isScanning={isScanning}
-          systemInfo={systemInfo}
-          i2cDevices={i2cDevices}
-          inspectedFiles={inspectedFiles}
-          deltaSamples={deltaSamples}
-          hasBaseline={baselineSamples !== null}
-          onRunFullScan={handleRunFullScan}
-          onProbeI2CRegs={handleProbeI2CRegs}
-          onSuggestDriver={handleSuggestDriver}
-          onCaptureBaseline={handleCaptureBaseline}
-          onSampleDelta={handleSampleDelta}
-          hasByokKey={hasByokReady}
-          isAnalyzingPhoto={isAnalyzingPhoto}
-          photoError={photoError}
-          wiringDraft={wiringDraft}
           appliedDraftItems={appliedDraftItems}
-          onAnalyzePhoto={handleAnalyzePhoto}
-          onLoadDemoDraft={handleLoadDemoDraft}
-          onUpdateDraftAssignment={handleUpdateDraftAssignment}
-          onApplyDraftToPanel={handleApplyDraftToPanel}
-          onInsertDriverSnippet={(snippet) => {
-            setDetached(true);
-            setManualCode(snippet);
-            setProgramTab('code');
+          onSelectPart={(id) => {
+            setSelectedPartId(id);
+            if (stageTab !== 'hardware') setStageTab('hardware');
           }}
-          onOpenByok={() => setByokOpen(true)}
         />
 
-        <ProgrammingPanel
-          activeTab={programTab}
-          onChangeTab={setProgramTab}
-          connectionState={connectionState}
+        <main className="center-stage">
+          {/* 4-Tab Center Stage Bar */}
+          <div className="stage-tabbar">
+            <div className="stage-tabs" role="tablist">
+              <button
+                role="tab"
+                aria-selected={stageTab === 'hardware'}
+                className={`stage-tab ${stageTab === 'hardware' ? 'active' : ''}`}
+                onClick={() => setStageTab('hardware')}
+              >
+                <Cpu size={13} />
+                <span>{t.app.tabHardware}</span>
+              </button>
+              <button
+                role="tab"
+                aria-selected={stageTab === 'scan'}
+                className={`stage-tab ${stageTab === 'scan' ? 'active' : ''}`}
+                onClick={() => setStageTab('scan')}
+              >
+                <Radar size={13} />
+                <span>{t.app.tabScanAi}</span>
+              </button>
+              <button
+                role="tab"
+                aria-selected={stageTab === 'code'}
+                className={`stage-tab ${stageTab === 'code' ? 'active' : ''}`}
+                onClick={() => setStageTab('code')}
+              >
+                <Code2 size={13} />
+                <span>{t.app.tabCode}</span>
+              </button>
+              <button
+                role="tab"
+                aria-selected={stageTab === 'overview'}
+                className={`stage-tab ${stageTab === 'overview' ? 'active' : ''}`}
+                onClick={() => setStageTab('overview')}
+              >
+                <Compass size={13} />
+                <span>{t.app.tabOverview}</span>
+              </button>
+            </div>
+
+            {stageTab === 'hardware' && (
+              <div className="seg-toggle seg-toggle-sm" role="group" aria-label="Hardware View">
+                <button
+                  type="button"
+                  className={hardwareView === 'parts' ? 'active' : ''}
+                  onClick={() => setHardwareView('parts')}
+                >
+                  <Layers size={11} />
+                  <span>{t.app.viewParts}</span>
+                </button>
+                <button
+                  type="button"
+                  className={hardwareView === 'schematic' ? 'active' : ''}
+                  onClick={() => setHardwareView('schematic')}
+                >
+                  <Workflow size={11} />
+                  <span>{t.app.viewSchematic}</span>
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Stage 1: Hardware (Parts | Schematic) */}
+          {stageTab === 'hardware' && (
+            <div className="stage-scroll">
+              <div className="stage-container">
+                <div className="part-stage-header">
+                  <div>
+                    <div className="part-stage-title">
+                      {hardwareView === 'schematic' ? activeBoard.name : partMeta.title}
+                    </div>
+                    <div className="part-stage-sub">
+                      {hardwareView === 'schematic' ? activeBoard.mcu : partMeta.sub}
+                    </div>
+                  </div>
+                </div>
+
+                {!isActive && (
+                  <div className="notice-box">{t.hardware.noActiveConnection}</div>
+                )}
+
+                {hardwareView === 'parts' ? (
+                  <RealisticPartStage
+                    board={activeBoard}
+                    selectedPartId={selectedPartId}
+                    telemetry={telemetry}
+                    isActive={isActive}
+                    verificationMap={verificationMap}
+                    appliedDraftItems={appliedDraftItems}
+                    onSetVerification={(id, state) =>
+                      setVerificationMap((prev) => ({ ...prev, [id]: state }))
+                    }
+                    onSetMotor={handleSetMotor}
+                    onPulseMotor={handlePulseMotor}
+                    onSetServo={handleSetServo}
+                    onSweepServo={handleSweepServo}
+                    onBeepBuzzer={handleBeepBuzzer}
+                    onSetNeoPixel={handleSetNeoPixel}
+                  />
+                ) : (
+                  <BoardDiagram
+                    board={activeBoard}
+                    telemetry={telemetry}
+                    selectedPartId={selectedPartId}
+                    onSelectPart={(id) => {
+                      setSelectedPartId(id);
+                      setHardwareView('parts');
+                    }}
+                  />
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Stage 2: Scan & AI */}
+          {stageTab === 'scan' && (
+            <ScanAndAiStage
+              isActive={isActive}
+              isScanning={isScanning}
+              systemInfo={systemInfo}
+              i2cDevices={i2cDevices}
+              inspectedFiles={inspectedFiles}
+              deltaSamples={deltaSamples}
+              hasBaseline={baselineSamples !== null}
+              onRunFullScan={handleRunFullScan}
+              onProbeI2CRegs={handleProbeI2CRegs}
+              onSuggestDriver={handleSuggestDriver}
+              onCaptureBaseline={handleCaptureBaseline}
+              onSampleDelta={handleSampleDelta}
+              hasByokKey={hasByokReady}
+              isAnalyzingPhoto={isAnalyzingPhoto}
+              photoError={photoError}
+              wiringDraft={wiringDraft}
+              onAnalyzePhoto={handleAnalyzePhoto}
+              onLoadDemoDraft={handleLoadDemoDraft}
+              onUpdateDraftAssignment={handleUpdateDraftAssignment}
+              onApplyDraftToPanel={handleApplyDraftToPanel}
+              onInsertDriverSnippet={(snippet) => {
+                setDetached(true);
+                setManualCode(snippet);
+                setStageTab('code');
+              }}
+              onOpenByok={() => setByokOpen(true)}
+            />
+          )}
+
+          {/* Stage 3: MicroPython Code */}
+          {stageTab === 'code' && (
+            <CodeStage
+              isActive={isActive}
+              code={activeCode}
+              detached={detached}
+              onChangeCode={setManualCode}
+              onToggleDetached={handleToggleDetached}
+              onRunSnippet={handleRunSnippet}
+              onUploadMain={handleUploadMain}
+              onAdaptScriptWithAi={handleAdaptScriptWithAi}
+              isAiBusy={isAiBusy}
+              hasByokKey={hasByokReady}
+            />
+          )}
+
+          {/* Stage 4: Calm Overview */}
+          {stageTab === 'overview' && (
+            <div className="stage-scroll">
+              <div className="stage-container">
+                <div>
+                  <div className="part-stage-title">{t.app.overview}</div>
+                  <div className="part-stage-sub">{t.app.entryTagline}</div>
+                </div>
+                <OverviewContent onSelectFeature={(target) => setStageTab(target)} />
+              </div>
+            </div>
+          )}
+        </main>
+
+        {/* Right Collapsible Rules Drawer */}
+        <RulesDrawer
+          open={rulesDrawerOpen}
+          isActive={isActive}
           rules={rules}
           onChangeRules={setRules}
           onResetPresetRules={() => setRules(DEFAULT_WRO_RULES)}
-          code={activeCode}
-          detached={detached}
-          onChangeCode={setManualCode}
-          onToggleDetached={handleToggleDetached}
-          onRunSnippet={handleRunSnippet}
           onUploadMain={handleUploadMain}
-          onAdaptScriptWithAi={handleAdaptScriptWithAi}
-          isAiBusy={isAiBusy}
-          hasByokKey={hasByokReady}
-          consoleEntries={consoleEntries}
-          onClearConsole={() => setConsoleEntries([])}
-          onSendRepl={(line) => void transportRef.current?.sendReplCommand(line)}
+          onClose={() => setRulesDrawerOpen(false)}
         />
-      </main>
+      </div>
 
-      <Footer onOpenLegal={setLegalModal} />
+      {/* Bottom Collapsible REPL Bar + Legal/Repo Links */}
+      <BottomBar
+        consoleOpen={consoleOpen}
+        onToggleConsole={() => setConsoleOpen((v) => !v)}
+        consoleEntries={consoleEntries}
+        onClearConsole={() => setConsoleEntries([])}
+        isActive={isActive}
+        onSendRepl={(line) => void transportRef.current?.sendReplCommand(line)}
+        onOpenLegal={setLegalModal}
+      />
 
       <ByokDrawer
         open={byokOpen}

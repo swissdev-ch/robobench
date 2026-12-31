@@ -2,8 +2,39 @@ export const en = {
   app: {
     subtitle: 'MicroPython Hardware Workbench',
     starOnGithub: 'Star on GitHub',
-    byokSettings: 'BYOK AI',
+    byokSettings: 'BYOK',
     manageBoards: 'Boards',
+    rulesDrawer: 'Rules',
+    overview: 'Overview',
+    openWorkbench: 'Open Workbench',
+    openSimulated: 'Open in Simulated Mode',
+    entryTagline:
+      'Browser-native hardware testbench and MicroPython studio for Cytron Robo Pico, Raspberry Pi Pico, and custom boards — local Web Serial, zero tracking.',
+    capScanTitle: 'Auto-Scan & Live Telemetry',
+    capScanDesc:
+      'Isolated Raw REPL I2C / WHO_AM_I discovery, filesystem import analysis, and live GPIO/ADC activity delta probing.',
+    capPartsTitle: 'Realistic Parts & Motion',
+    capPartsDesc:
+      'Live CAD animations for DC gearmotors, hobby servos, ultrasonic transducers, color/IR sensors, and onboard I/O.',
+    capRulesTitle: 'Visual Rules & MicroPython',
+    capRulesDesc:
+      'Build quiet If-Then-Else automation rules synced directly into standalone main.py code with 1-click USB upload.',
+    capAiTitle: 'Photo + BYOK AI Fallback',
+    capAiDesc:
+      'Open-world wiring photo analysis via your own API key (sessionStorage default) — strictly marked unverified until tested.',
+    tabHardware: 'Hardware',
+    tabScanAi: 'Scan & AI',
+    tabCode: 'Code',
+    tabOverview: 'Overview',
+    viewParts: 'Parts',
+    viewSchematic: 'Schematic',
+    railActuators: 'Actuators',
+    railSensors: 'Sensors',
+    railOnboard: 'Onboard',
+    railPorts: 'Ports & Draft',
+    consoleCollapsed: 'Serial REPL',
+    consoleExpand: 'Expand Console',
+    consoleCollapse: 'Collapse Console',
   },
   connection: {
     disconnected: 'Disconnected',

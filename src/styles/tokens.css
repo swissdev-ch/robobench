@@ -1,31 +1,24 @@
-/* RoboBench Precision Instrument Design System
- * Pure flat dark hierarchy inspired by Saleae Logic & KiCad.
- * Zero gradients, zero blur, zero glow shadows, zero stacked cards.
+/* RoboBench OLED Precision Instrument Design System
+ * Calm dark hierarchy: #000000 canvas, #0A0D12 panels, #12171F active/selected,
+ * 1px solid #1E2530 hairlines only where needed. Zero gradients, blur, or glow.
  */
 
 :root {
-  /* Strict Flat Surfaces */
   --bg-canvas: #000000;
-  --bg-void: #000000;
-  --bg-panel: #0d1014;
-  --bg-active: #151a21;
-  --bg-control: #0d1014;
-  --bg-control-hover: #151a21;
-  --bg-control-active: #1a212b;
-  --bg-inset: #080a0d;
+  --bg-panel: #0a0d12;
+  --bg-active: #12171f;
+  --bg-hover: #0f131a;
+  --bg-inset: #05070a;
 
-  /* Hairlines */
-  --border-subtle: #222933;
-  --border-strong: #2f3947;
+  --border-subtle: #1e2530;
+  --border-strong: #2c3545;
   --border-focus: #3b82f6;
 
-  /* Typography Ink */
-  --text-primary: #e5eaf0;
-  --text-secondary: #98a4b3;
-  --text-muted: #647080;
+  --text-primary: #e6ebf2;
+  --text-secondary: #929fae;
+  --text-muted: #5c6777;
   --text-inverse: #000000;
 
-  /* Restrained Technical Accents */
   --accent-primary: #3b82f6;
   --accent-bright: #60a5fa;
   --accent-tint: rgba(59, 130, 246, 0.12);
@@ -39,13 +32,13 @@
   --status-sim: #38bdf8;
   --status-sim-tint: rgba(56, 189, 248, 0.1);
 
-  /* Typography */
   --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --font-mono: 'JetBrains Mono', 'Cascadia Code', 'Fira Code', Consolas, ui-monospace, monospace;
 
-  /* Geometry */
   --radius-sm: 2px;
   --radius-md: 3px;
-  --topbar-height: 44px;
-  --footer-height: 30px;
+  --topbar-height: 52px;
+  --bottombar-height: 32px;
+  --rail-width: 244px;
+  --rules-drawer-width: 330px;
 }
