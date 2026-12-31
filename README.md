@@ -2,7 +2,7 @@
 
 **Browser-based Hardware Test & MicroPython Workbench** for the **Cytron Robo Pico**, **Raspberry Pi Pico**, and any extensible MicroPython/Serial board.
 
-> **Live Web App (Hosted on Firebase):** **[https://robobench.web.app](https://robobench.web.app)**
+> **Live Web App:** **[https://robobench.web.app](https://robobench.web.app)**
 
 Built as a flat, high-contrast engineering instrument — zero tracking, local-first USB Web Serial communication, bilingual **German (`DE`) / English (`EN`)** UI, and an open 3-stage hardware discovery workflow.
 
