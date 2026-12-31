@@ -7,95 +7,116 @@ import type { LiveTelemetry } from '../serial/types';
 interface BoardDiagramProps {
   board: BoardProfile;
   telemetry: LiveTelemetry;
-  selectedPortId: string | null;
-  onSelectPort: (id: string) => void;
+  selectedPartId: string;
+  onSelectPart: (id: string) => void;
 }
+
+const GROVE_TO_SENSOR_PART: Record<string, string> = {
+  Grove2: 'sensor-ultra',
+  Grove5: 'sensor-color',
+  Grove6: 'sensor-reflect',
+};
 
 export const BoardDiagram: React.FC<BoardDiagramProps> = ({
   board,
   telemetry,
-  selectedPortId,
-  onSelectPort,
+  selectedPartId,
+  onSelectPart,
 }) => {
   const { t } = useI18n();
 
   if (board.layoutKind !== 'robo-pico') {
-    // Dynamic schematic grid for Generic & Custom boards
     return (
-      <div className="board-svg-wrap">
+      <div className="stage-schematic-pane">
         <div className="flex-between">
           <span className="section-title">{t.hardware.genericMapTitle}</span>
-          <span className="mono" style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+          <span className="mono" style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
             {board.mcu}
           </span>
         </div>
 
-        <svg viewBox="0 0 620 195" className="board-svg" role="img" aria-label={board.name}>
-          <rect x="4" y="4" width="612" height="187" rx="3" fill="#0B0D10" stroke="#232A33" strokeWidth="1.5" />
-          {/* MCU Core Block */}
-          <rect x="230" y="34" width="160" height="126" rx="2" fill="#12161B" stroke="#323C49" strokeWidth="1.5" />
-          <text x="310" y="64" textAnchor="middle" fill="#E5EAF0" fontSize="11" fontFamily="var(--font-mono)" fontWeight="600">
-            {board.name.slice(0, 22)}
+        <svg viewBox="0 0 560 190" className="board-svg" role="img" aria-label={board.name}>
+          {/* Crisp PCB border */}
+          <rect x="2" y="2" width="556" height="186" rx="2" fill="#000000" stroke="#222933" strokeWidth="1" />
+
+          {/* Center MCU die */}
+          <rect x="208" y="34" width="144" height="122" rx="2" fill="#0D1014" stroke="#2F3947" strokeWidth="1" />
+          <text x="280" y="70" textAnchor="middle" fill="#E5EAF0" fontSize="11" fontFamily="var(--font-mono)" fontWeight="600">
+            {board.name.slice(0, 18)}
           </text>
-          <text x="310" y="82" textAnchor="middle" fill="#6C7888" fontSize="9.5" fontFamily="var(--font-mono)">
-            {board.mcu.slice(0, 26)}
+          <text x="280" y="88" textAnchor="middle" fill="#647080" fontSize="9" fontFamily="var(--font-mono)">
+            {board.mcu.slice(0, 22)}
           </text>
-          <text x="310" y="106" textAnchor="middle" fill="#60A5FA" fontSize="9.5" fontFamily="var(--font-mono)">
-            ADC: {board.adcPins.map((p) => `GP${p}`).join(', ') || 'None'}
+          <text x="280" y="114" textAnchor="middle" fill="#60A5FA" fontSize="9" fontFamily="var(--font-mono)">
+            ADC: {board.adcPins.map((p) => `GP${p}`).join(' ')}
           </text>
-          <text x="310" y="124" textAnchor="middle" fill="#9AA6B5" fontSize="9" fontFamily="var(--font-mono)">
-            I2C: {board.i2cBuses.length} | SPI: {board.spiBuses.length} | UART: {board.uartBuses.length}
+          <text x="280" y="132" textAnchor="middle" fill="#647080" fontSize="8.5" fontFamily="var(--font-mono)">
+            I2C:{board.i2cBuses.length} · SPI:{board.spiBuses.length} · UART:{board.uartBuses.length}
           </text>
 
-          {/* Left side: Ports & I2C */}
+          {/* Left ports + traces */}
           {board.grovePorts.slice(0, 5).map((port, idx) => {
             const y = 18 + idx * 33;
-            const active = selectedPortId === port.id;
+            const active = selectedPartId === port.id;
             return (
-              <g key={port.id} className="svg-port-node" onClick={() => onSelectPort(port.id)}>
+              <g key={port.id} className="svg-port-node" onClick={() => onSelectPart(port.id)}>
+                <line
+                  x1="172"
+                  y1={y + 12}
+                  x2="208"
+                  y2={y + 12}
+                  stroke={active ? '#3B82F6' : '#222933'}
+                  strokeWidth={active ? '1.5' : '1'}
+                />
                 <rect
                   className="port-outline"
-                  x="16"
+                  x="14"
                   y={y}
-                  width="178"
-                  height="26"
+                  width="158"
+                  height="24"
                   rx="2"
-                  fill={active ? '#16253B' : '#12161B'}
-                  stroke={active ? '#3B82F6' : '#2A3340'}
+                  fill={active ? '#151A21' : '#0D1014'}
+                  stroke={active ? '#3B82F6' : '#222933'}
                 />
-                <line x1="194" y1={y + 13} x2="230" y2={y + 13} stroke="#232A33" strokeDasharray="3 2" />
-                <text x="24" y={y + 16} fill="#E5EAF0" fontSize="10" fontFamily="var(--font-mono)">
-                  {port.label}
+                <text x="22" y={y + 15} fill="#E5EAF0" fontSize="9.5" fontFamily="var(--font-mono)">
+                  {port.label.slice(0, 12)}
                 </text>
-                <text x="186" y={y + 16} textAnchor="end" fill="#60A5FA" fontSize="9.5" fontFamily="var(--font-mono)">
-                  GP{port.pins[0]}/GP{port.pins[1]}
+                <text x="164" y={y + 15} textAnchor="end" fill="#60A5FA" fontSize="9" fontFamily="var(--font-mono)">
+                  GP{port.pins[0]}/{port.pins[1]}
                 </text>
               </g>
             );
           })}
 
-          {/* Right side: Motors & Servos */}
+          {/* Right Motors & Servos + traces */}
           {board.motors.slice(0, 2).map((m, idx) => {
-            const y = 18 + idx * 36;
+            const y = 18 + idx * 35;
             const duty = telemetry.motors[m.id] ?? 0;
-            const active = selectedPortId === m.id;
+            const active = selectedPartId === m.id;
             return (
-              <g key={m.id} className="svg-port-node" onClick={() => onSelectPort(m.id)}>
+              <g key={m.id} className="svg-port-node" onClick={() => onSelectPart(m.id)}>
+                <line
+                  x1="352"
+                  y1={y + 13}
+                  x2="388"
+                  y2={y + 13}
+                  stroke={duty !== 0 ? '#22C55E' : active ? '#3B82F6' : '#222933'}
+                  strokeWidth={active || duty !== 0 ? '1.5' : '1'}
+                />
                 <rect
                   className="port-outline"
-                  x="426"
+                  x="388"
                   y={y}
-                  width="178"
-                  height="28"
+                  width="158"
+                  height="26"
                   rx="2"
-                  fill={active ? '#16253B' : '#12161B'}
-                  stroke={duty !== 0 ? '#22C55E' : active ? '#3B82F6' : '#2A3340'}
+                  fill={active ? '#151A21' : '#0D1014'}
+                  stroke={duty !== 0 ? '#22C55E' : active ? '#3B82F6' : '#222933'}
                 />
-                <line x1="390" y1={y + 14} x2="426" y2={y + 14} stroke="#232A33" strokeDasharray="3 2" />
-                <text x="434" y={y + 17} fill="#E5EAF0" fontSize="10" fontFamily="var(--font-mono)">
-                  {m.id} (GP{m.pinA}/{m.pinB})
+                <text x="396" y={y + 16} fill="#E5EAF0" fontSize="9.5" fontFamily="var(--font-mono)">
+                  {m.id} GP{m.pinA}/{m.pinB}
                 </text>
-                <text x="596" y={y + 17} textAnchor="end" fill={duty !== 0 ? '#86EFAC' : '#6C7888'} fontSize="10" fontFamily="var(--font-mono)">
+                <text x="538" y={y + 16} textAnchor="end" fill={duty !== 0 ? '#86EFAC' : '#647080'} fontSize="9.5" fontFamily="var(--font-mono)">
                   {duty}%
                 </text>
               </g>
@@ -103,26 +124,33 @@ export const BoardDiagram: React.FC<BoardDiagramProps> = ({
           })}
 
           {board.servos.slice(0, 3).map((s, idx) => {
-            const y = 96 + idx * 29;
+            const y = 94 + idx * 29;
             const ang = telemetry.servos[s.id] ?? s.defaultAngle;
-            const active = selectedPortId === s.id;
+            const active = selectedPartId === s.id;
             return (
-              <g key={s.id} className="svg-port-node" onClick={() => onSelectPort(s.id)}>
+              <g key={s.id} className="svg-port-node" onClick={() => onSelectPart(s.id)}>
+                <line
+                  x1="352"
+                  y1={y + 11}
+                  x2="388"
+                  y2={y + 11}
+                  stroke={active ? '#3B82F6' : '#222933'}
+                  strokeWidth={active ? '1.5' : '1'}
+                />
                 <rect
                   className="port-outline"
-                  x="426"
+                  x="388"
                   y={y}
-                  width="178"
-                  height="24"
+                  width="158"
+                  height="22"
                   rx="2"
-                  fill={active ? '#16253B' : '#12161B'}
-                  stroke={active ? '#3B82F6' : '#2A3340'}
+                  fill={active ? '#151A21' : '#0D1014'}
+                  stroke={active ? '#3B82F6' : '#222933'}
                 />
-                <line x1="390" y1={y + 12} x2="426" y2={y + 12} stroke="#232A33" strokeDasharray="3 2" />
-                <text x="434" y={y + 15} fill="#E5EAF0" fontSize="10" fontFamily="var(--font-mono)">
-                  {s.id} (GP{s.pin})
+                <text x="396" y={y + 14} fill="#E5EAF0" fontSize="9.5" fontFamily="var(--font-mono)">
+                  {s.id} GP{s.pin}
                 </text>
-                <text x="596" y={y + 15} textAnchor="end" fill="#60A5FA" fontSize="10" fontFamily="var(--font-mono)">
+                <text x="538" y={y + 14} textAnchor="end" fill="#60A5FA" fontSize="9.5" fontFamily="var(--font-mono)">
                   {ang}°
                 </text>
               </g>
@@ -133,190 +161,196 @@ export const BoardDiagram: React.FC<BoardDiagramProps> = ({
     );
   }
 
-  // Cytron Robo Pico CAD-style top-down SVG board diagram
+  // Cytron Robo Pico clean CAD Schematic
   const m1Duty = telemetry.motors.M1 ?? 0;
   const m2Duty = telemetry.motors.M2 ?? 0;
   const neoColor = `rgb(${telemetry.neopixel[0]}, ${telemetry.neopixel[1]}, ${telemetry.neopixel[2]})`;
-  const leftGroves = board.grovePorts.filter((g) => ['Grove2', 'Grove3', 'Grove4', 'Grove5', 'Grove6', 'Grove7'].includes(g.id));
+  const leftGroves = board.grovePorts.filter((g) =>
+    ['Grove2', 'Grove3', 'Grove4', 'Grove5', 'Grove6', 'Grove7'].includes(g.id)
+  );
   const grove1 = board.grovePorts.find((g) => g.id === 'Grove1');
-  const selectedGrove = board.grovePorts.find((g) => g.id === selectedPortId);
+
+  const selectedGrove = board.grovePorts.find(
+    (g) => g.id === selectedPartId || GROVE_TO_SENSOR_PART[g.id] === selectedPartId
+  );
 
   return (
-    <div className="board-svg-wrap">
+    <div className="stage-schematic-pane">
       <div className="flex-between">
         <span className="section-title">{t.hardware.boardMapTitle}</span>
-        <span className="mono" style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-          CYTRON ROBO PICO · RP2040
+        <span className="mono" style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
+          ROBO PICO · RP2040
         </span>
       </div>
 
-      <svg viewBox="0 0 640 245" className="board-svg" role="img" aria-label="Cytron Robo Pico Board Map">
-        {/* PCB Outline */}
-        <rect x="6" y="6" width="628" height="233" rx="4" fill="#0B0D10" stroke="#28313D" strokeWidth="1.5" />
-        {/* Mounting holes */}
-        <circle cx="18" cy="18" r="4" fill="#000000" stroke="#323C49" />
-        <circle cx="622" cy="18" r="4" fill="#000000" stroke="#323C49" />
-        <circle cx="18" cy="227" r="4" fill="#000000" stroke="#323C49" />
-        <circle cx="622" cy="227" r="4" fill="#000000" stroke="#323C49" />
+      <svg viewBox="0 0 580 228" className="board-svg" role="img" aria-label="Cytron Robo Pico Schematic">
+        {/* Clean PCB Perimeter */}
+        <rect x="3" y="3" width="574" height="222" rx="3" fill="#000000" stroke="#222933" strokeWidth="1" />
 
-        {/* Left Column: Grove 2..7 */}
+        {/* Left Column: Grove 2..7 + Crisp PCB Traces to Pico */}
         {leftGroves.map((g, i) => {
-          const y = 26 + i * 33;
-          const isSelected = selectedPortId === g.id;
+          const y = 20 + i * 32;
+          const mappedPartId = GROVE_TO_SENSOR_PART[g.id] ?? g.id;
+          const isSelected = selectedPartId === g.id || selectedPartId === mappedPartId;
           const isShared = Boolean(g.sharedPinNote);
           return (
-            <g key={g.id} className="svg-port-node" onClick={() => onSelectPort(g.id)}>
+            <g key={g.id} className="svg-port-node" onClick={() => onSelectPart(mappedPartId)}>
+              <line
+                x1="154"
+                y1={y + 12}
+                x2="206"
+                y2={y + 12}
+                stroke={isSelected ? '#3B82F6' : '#1E252E'}
+                strokeWidth={isSelected ? '1.5' : '1'}
+              />
               <rect
                 className="port-outline"
-                x="22"
+                x="14"
                 y={y}
-                width="166"
-                height="27"
+                width="140"
+                height="24"
                 rx="2"
-                fill={isSelected ? '#16253B' : '#12161B'}
-                stroke={isSelected ? '#3B82F6' : isShared ? '#855A18' : '#28313D'}
+                fill={isSelected ? '#151A21' : '#0D1014'}
+                stroke={isSelected ? '#3B82F6' : isShared ? '#694916' : '#222933'}
               />
-              <text x="30" y={y + 17} fill="#E5EAF0" fontSize="10" fontFamily="var(--font-mono)" fontWeight="600">
+              <text x="22" y={y + 15} fill="#E5EAF0" fontSize="9.5" fontFamily="var(--font-mono)" fontWeight="600">
                 {g.id}
               </text>
-              <text x="180" y={y + 17} textAnchor="end" fill="#60A5FA" fontSize="9.5" fontFamily="var(--font-mono)">
-                GP{g.pins[0]}/GP{g.pins[1]}
+              <text x="146" y={y + 15} textAnchor="end" fill="#60A5FA" fontSize="9" fontFamily="var(--font-mono)">
+                GP{g.pins[0]}/{g.pins[1]}
               </text>
-              {isShared && <circle cx="17" cy={y + 13} r="2.5" fill="#F59E0B" />}
+              {isShared && <circle cx="9" cy={y + 12} r="2" fill="#F59E0B" />}
             </g>
           );
         })}
 
         {/* Top Center: Grove 1 */}
         {grove1 && (
-          <g className="svg-port-node" onClick={() => onSelectPort(grove1.id)}>
+          <g className="svg-port-node" onClick={() => onSelectPart(grove1.id)}>
+            <line
+              x1="286"
+              y1="38"
+              x2="286"
+              y2="52"
+              stroke={selectedPartId === grove1.id ? '#3B82F6' : '#1E252E'}
+              strokeWidth="1"
+            />
             <rect
               className="port-outline"
-              x="225"
-              y="16"
-              width="176"
-              height="26"
+              x="206"
+              y="14"
+              width="160"
+              height="24"
               rx="2"
-              fill={selectedPortId === grove1.id ? '#16253B' : '#12161B'}
-              stroke={selectedPortId === grove1.id ? '#3B82F6' : '#28313D'}
+              fill={selectedPartId === grove1.id ? '#151A21' : '#0D1014'}
+              stroke={selectedPartId === grove1.id ? '#3B82F6' : '#222933'}
             />
-            <text x="234" y="33" fill="#E5EAF0" fontSize="10" fontFamily="var(--font-mono)" fontWeight="600">
+            <text x="214" y="29" fill="#E5EAF0" fontSize="9.5" fontFamily="var(--font-mono)" fontWeight="600">
               Grove1
             </text>
-            <text x="392" y="33" textAnchor="end" fill="#60A5FA" fontSize="9.5" fontFamily="var(--font-mono)">
-              GP0 / GP1 (ENC)
+            <text x="358" y="29" textAnchor="end" fill="#60A5FA" fontSize="9" fontFamily="var(--font-mono)">
+              GP0/GP1
             </text>
           </g>
         )}
 
-        {/* Center Raspberry Pi Pico Socket */}
-        <rect x="225" y="54" width="176" height="122" rx="2" fill="#10151C" stroke="#323C49" strokeWidth="1.5" />
-        <rect x="291" y="50" width="44" height="10" rx="1" fill="#232A33" stroke="#475569" />
-        <text x="313" y="88" textAnchor="middle" fill="#E5EAF0" fontSize="11" fontFamily="var(--font-mono)" fontWeight="600">
-          RASPBERRY PI PICO
+        {/* Center Raspberry Pi Pico Core */}
+        <rect x="206" y="52" width="160" height="114" rx="2" fill="#0D1014" stroke="#2F3947" strokeWidth="1" />
+        <rect x="268" y="48" width="36" height="8" rx="1" fill="#151A21" stroke="#3E4B5C" />
+        <text x="286" y="84" textAnchor="middle" fill="#E5EAF0" fontSize="10.5" fontFamily="var(--font-mono)" fontWeight="600">
+          RPi PICO
         </text>
-        <text x="313" y="104" textAnchor="middle" fill="#6C7888" fontSize="9.5" fontFamily="var(--font-mono)">
-          RP2040 · MicroPython
+        <text x="286" y="99" textAnchor="middle" fill="#647080" fontSize="9" fontFamily="var(--font-mono)">
+          RP2040 · 133 MHz
         </text>
+
         {/* Onboard NeoPixel LEDs (GP18) */}
-        <g className="svg-port-node" onClick={() => onSelectPort('NEOPIXEL')}>
-          <rect x="242" y="122" width="142" height="22" rx="2" fill="#0B0D10" stroke="#28313D" />
-          <circle cx="256" cy="133" r="4.5" fill={neoColor} stroke="#64748B" />
-          <circle cx="270" cy="133" r="4.5" fill={neoColor} stroke="#64748B" />
-          <text x="284" y="136.5" fill="#9AA6B5" fontSize="9.5" fontFamily="var(--font-mono)">
-            RGB GP18 (x2)
+        <g className="svg-port-node" onClick={() => onSelectPart('NEOPIXEL')}>
+          <rect
+            className="port-outline"
+            x="220"
+            y="122"
+            width="132"
+            height="24"
+            rx="2"
+            fill={selectedPartId === 'NEOPIXEL' ? '#151A21' : '#000000'}
+            stroke={selectedPartId === 'NEOPIXEL' ? '#3B82F6' : '#222933'}
+          />
+          <circle cx="234" cy="134" r="4" fill={neoColor} stroke="#475569" />
+          <circle cx="247" cy="134" r="4" fill={neoColor} stroke="#475569" />
+          <text x="260" y="137" fill="#98A4B3" fontSize="9" fontFamily="var(--font-mono)">
+            RGB · GP18
           </text>
         </g>
 
-        {/* Onboard Buttons + Buzzer bottom center */}
-        <g className="svg-port-node" onClick={() => onSelectPort('BTN1')}>
-          <rect
-            x="225"
-            y="188"
-            width="54"
-            height="36"
-            rx="2"
-            fill={telemetry.buttons.BTN1 ? '#16253B' : '#12161B'}
-            stroke={telemetry.buttons.BTN1 ? '#3B82F6' : '#28313D'}
-          />
-          <text x="252" y="204" textAnchor="middle" fill="#E5EAF0" fontSize="9.5" fontFamily="var(--font-mono)">
-            BTN1
-          </text>
-          <text x="252" y="217" textAnchor="middle" fill="#6C7888" fontSize="8.5" fontFamily="var(--font-mono)">
-            GP20
-          </text>
-        </g>
-
-        <g className="svg-port-node" onClick={() => onSelectPort('BTN2')}>
-          <rect
-            x="286"
-            y="188"
-            width="54"
-            height="36"
-            rx="2"
-            fill={telemetry.buttons.BTN2 ? '#16253B' : '#12161B'}
-            stroke={telemetry.buttons.BTN2 ? '#3B82F6' : '#28313D'}
-          />
-          <text x="313" y="204" textAnchor="middle" fill="#E5EAF0" fontSize="9.5" fontFamily="var(--font-mono)">
-            BTN2
-          </text>
-          <text x="313" y="217" textAnchor="middle" fill="#6C7888" fontSize="8.5" fontFamily="var(--font-mono)">
-            GP21
-          </text>
-        </g>
-
-        <g className="svg-port-node" onClick={() => onSelectPort('BUZZER')}>
-          <rect
-            x="347"
-            y="188"
-            width="54"
-            height="36"
-            rx="2"
-            fill={telemetry.buzzerActive ? '#2C1B08' : '#12161B'}
-            stroke={telemetry.buzzerActive ? '#F59E0B' : '#28313D'}
-          />
-          <text x="374" y="204" textAnchor="middle" fill="#E5EAF0" fontSize="9.5" fontFamily="var(--font-mono)">
-            BUZ
-          </text>
-          <text x="374" y="217" textAnchor="middle" fill="#6C7888" fontSize="8.5" fontFamily="var(--font-mono)">
-            GP22
-          </text>
-        </g>
+        {/* Bottom Center: BTN1, BTN2, BUZZER */}
+        {[
+          { id: 'BTN1', sub: 'GP20', x: 206, active: Boolean(telemetry.buttons.BTN1), accent: '#3B82F6' },
+          { id: 'BTN2', sub: 'GP21', x: 261, active: Boolean(telemetry.buttons.BTN2), accent: '#3B82F6' },
+          { id: 'BUZZER', sub: 'GP22', x: 316, active: telemetry.buzzerActive, accent: '#F59E0B' },
+        ].map((item) => {
+          const sel = selectedPartId === item.id;
+          return (
+            <g key={item.id} className="svg-port-node" onClick={() => onSelectPart(item.id)}>
+              <line x1={item.x + 25} y1="166" x2={item.x + 25} y2="178" stroke={sel ? '#3B82F6' : '#1E252E'} />
+              <rect
+                className="port-outline"
+                x={item.x}
+                y="178"
+                width="50"
+                height="34"
+                rx="2"
+                fill={sel || item.active ? '#151A21' : '#0D1014'}
+                stroke={item.active ? item.accent : sel ? '#3B82F6' : '#222933'}
+              />
+              <text x={item.x + 25} y="193" textAnchor="middle" fill="#E5EAF0" fontSize="8.5" fontFamily="var(--font-mono)">
+                {item.id === 'BUZZER' ? 'BUZ' : item.id}
+              </text>
+              <text x={item.x + 25} y="205" textAnchor="middle" fill="#647080" fontSize="8" fontFamily="var(--font-mono)">
+                {item.sub}
+              </text>
+            </g>
+          );
+        })}
 
         {/* Right Top: Motors M1 & M2 */}
         {[
-          { id: 'M1', pins: 'GP8 / GP9', duty: m1Duty, y: 26 },
-          { id: 'M2', pins: 'GP10 / GP11', duty: m2Duty, y: 68 },
+          { id: 'M1', pins: 'GP8/9', duty: m1Duty, y: 20 },
+          { id: 'M2', pins: 'GP10/11', duty: m2Duty, y: 58 },
         ].map((m) => {
-          const active = selectedPortId === m.id;
+          const sel = selectedPartId === m.id;
           return (
-            <g key={m.id} className="svg-port-node" onClick={() => onSelectPort(m.id)}>
+            <g key={m.id} className="svg-port-node" onClick={() => onSelectPart(m.id)}>
+              <line
+                x1="366"
+                y1={m.y + 15}
+                x2="404"
+                y2={m.y + 15}
+                stroke={m.duty !== 0 ? '#22C55E' : sel ? '#3B82F6' : '#1E252E'}
+                strokeWidth={sel || m.duty !== 0 ? '1.5' : '1'}
+              />
               <rect
                 className="port-outline"
-                x="436"
+                x="404"
                 y={m.y}
-                width="182"
-                height="34"
+                width="162"
+                height="30"
                 rx="2"
-                fill={active ? '#16253B' : '#12161B'}
-                stroke={m.duty !== 0 ? '#22C55E' : active ? '#3B82F6' : '#28313D'}
+                fill={sel ? '#151A21' : '#0D1014'}
+                stroke={m.duty !== 0 ? '#22C55E' : sel ? '#3B82F6' : '#222933'}
               />
-              <text x="446" y={m.y + 15} fill="#E5EAF0" fontSize="10.5" fontFamily="var(--font-mono)" fontWeight="600">
-                MOTOR {m.id}
+              <text x="412" y={m.y + 13} fill="#E5EAF0" fontSize="9.5" fontFamily="var(--font-mono)" fontWeight="600">
+                {m.id} · {m.pins}
               </text>
-              <text x="610" y={m.y + 15} textAnchor="end" fill={m.duty !== 0 ? '#86EFAC' : '#6C7888'} fontSize="10" fontFamily="var(--font-mono)">
+              <text x="558" y={m.y + 13} textAnchor="end" fill={m.duty !== 0 ? '#86EFAC' : '#647080'} fontSize="9.5" fontFamily="var(--font-mono)">
                 {m.duty > 0 ? `+${m.duty}%` : `${m.duty}%`}
               </text>
-              <text x="446" y={m.y + 27} fill="#6C7888" fontSize="8.5" fontFamily="var(--font-mono)">
-                {m.pins}
-              </text>
-              {/* Tiny PWM duty fill bar */}
-              <rect x="524" y={m.y + 22} width="86" height="4" fill="#0B0D10" stroke="#232A33" />
+              <rect x="412" y={m.y + 21} width="146" height="3" fill="#000000" />
               <rect
-                x="524"
-                y={m.y + 22}
-                width={Math.round((Math.abs(m.duty) / 100) * 86)}
-                height="4"
+                x="412"
+                y={m.y + 21}
+                width={Math.round((Math.abs(m.duty) / 100) * 146)}
+                height="3"
                 fill={m.duty >= 0 ? '#3B82F6' : '#F59E0B'}
               />
             </g>
@@ -325,25 +359,33 @@ export const BoardDiagram: React.FC<BoardDiagramProps> = ({
 
         {/* Right Bottom: Servos S1..S4 */}
         {board.servos.map((s, idx) => {
-          const y = 114 + idx * 28;
+          const y = 102 + idx * 28;
           const ang = telemetry.servos[s.id] ?? s.defaultAngle;
-          const active = selectedPortId === s.id;
+          const sel = selectedPartId === s.id;
           return (
-            <g key={s.id} className="svg-port-node" onClick={() => onSelectPort(s.id)}>
+            <g key={s.id} className="svg-port-node" onClick={() => onSelectPart(s.id)}>
+              <line
+                x1="366"
+                y1={y + 11}
+                x2="404"
+                y2={y + 11}
+                stroke={sel ? '#3B82F6' : '#1E252E'}
+                strokeWidth={sel ? '1.5' : '1'}
+              />
               <rect
                 className="port-outline"
-                x="436"
+                x="404"
                 y={y}
-                width="182"
-                height="23"
+                width="162"
+                height="22"
                 rx="2"
-                fill={active ? '#16253B' : '#12161B'}
-                stroke={active ? '#3B82F6' : '#28313D'}
+                fill={sel ? '#151A21' : '#0D1014'}
+                stroke={sel ? '#3B82F6' : '#222933'}
               />
-              <text x="446" y={y + 15} fill="#E5EAF0" fontSize="10" fontFamily="var(--font-mono)">
+              <text x="412" y={y + 14} fill="#E5EAF0" fontSize="9.5" fontFamily="var(--font-mono)">
                 {s.id} · GP{s.pin}
               </text>
-              <text x="610" y={y + 15} textAnchor="end" fill="#60A5FA" fontSize="10" fontFamily="var(--font-mono)">
+              <text x="558" y={y + 14} textAnchor="end" fill="#60A5FA" fontSize="9.5" fontFamily="var(--font-mono)">
                 {ang}°
               </text>
             </g>
@@ -352,8 +394,8 @@ export const BoardDiagram: React.FC<BoardDiagramProps> = ({
       </svg>
 
       {selectedGrove?.sharedPinNote && (
-        <div className="notice-box warn flex-row" style={{ fontSize: 11.5 }}>
-          <AlertTriangle size={14} style={{ flexShrink: 0 }} />
+        <div className="notice-box warn flex-row" style={{ fontSize: 11, padding: '5px 8px' }}>
+          <AlertTriangle size={13} style={{ flexShrink: 0 }} />
           <span>
             <strong>{selectedGrove.label}:</strong> {selectedGrove.sharedPinNote}
           </span>

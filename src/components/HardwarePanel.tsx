@@ -9,7 +9,6 @@ import {
   Sparkles,
   Square,
   Volume2,
-  X,
   Zap,
 } from 'lucide-react';
 import type {
@@ -25,6 +24,7 @@ import type {
 import { useI18n } from '../i18n';
 import type { ConnectionState, LiveTelemetry } from '../serial/types';
 import { BoardDiagram } from './BoardDiagram';
+import { PartsAnimationStage } from './PartsAnimationStage';
 
 export type HardwareTabId = 'bench' | 'scan' | 'photo';
 
@@ -69,22 +69,6 @@ interface HardwarePanelProps {
   onOpenByok: () => void;
 }
 
-const ServoGauge: React.FC<{ angle: number }> = ({ angle }) => {
-  const rad = ((angle - 180) * Math.PI) / 180;
-  const cx = 18;
-  const cy = 18;
-  const r = 13;
-  const x2 = cx + Math.cos(rad) * r;
-  const y2 = cy + Math.sin(rad) * r;
-  return (
-    <svg width="36" height="22" viewBox="0 0 36 22" aria-hidden="true">
-      <path d="M 5 18 A 13 13 0 0 1 31 18" fill="none" stroke="#28313D" strokeWidth="2" />
-      <line x1={cx} y1={cy} x2={x2} y2={y2} stroke="#60A5FA" strokeWidth="2" strokeLinecap="square" />
-      <circle cx={cx} cy={cy} r="2" fill="#E5EAF0" />
-    </svg>
-  );
-};
-
 export const HardwarePanel: React.FC<HardwarePanelProps> = ({
   activeTab,
   onChangeTab,
@@ -124,7 +108,7 @@ export const HardwarePanel: React.FC<HardwarePanelProps> = ({
   onOpenByok,
 }) => {
   const { t } = useI18n();
-  const [selectedPortId, setSelectedPortId] = useState<string | null>(board.grovePorts[0]?.id ?? null);
+  const [selectedPartId, setSelectedPartId] = useState<string>(board.motors[0]?.id ?? 'M1');
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [photoNotes, setPhotoNotes] = useState('');
 
@@ -133,10 +117,43 @@ export const HardwarePanel: React.FC<HardwarePanelProps> = ({
   const getStatus = (id: string, fallback: VerificationState): VerificationState =>
     verificationMap[id] ?? fallback;
 
-  const renderBadge = (state: VerificationState) => {
-    if (state === 'confirmed') return <span className="badge badge-confirmed">{t.hardware.confirmed}</span>;
-    if (state === 'unknown') return <span className="badge badge-unknown">{t.hardware.unknown}</span>;
-    return <span className="badge badge-unverified">{t.hardware.unverified}</span>;
+  const toggleConfirm = (id: string, fallback: VerificationState) => {
+    const cur = getStatus(id, fallback);
+    onSetVerification(id, cur === 'confirmed' ? 'unverified' : 'confirmed');
+  };
+
+  const renderStatusTag = (state: VerificationState, onClick?: () => void) => {
+    const label =
+      state === 'confirmed'
+        ? t.hardware.confirmed
+        : state === 'unknown'
+          ? t.hardware.unknown
+          : t.hardware.unverified;
+
+    if (onClick) {
+      return (
+        <button
+          type="button"
+          className={`status-tag ${state}`}
+          style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer' }}
+          onClick={(e) => {
+            e.stopPropagation();
+            onClick();
+          }}
+          title={state === 'confirmed' ? t.hardware.reject : t.hardware.confirm}
+        >
+          <span className="status-tag-dot" />
+          <span>{label}</span>
+        </button>
+      );
+    }
+
+    return (
+      <span className={`status-tag ${state}`}>
+        <span className="status-tag-dot" />
+        <span>{label}</span>
+      </span>
+    );
   };
 
   const handlePhotoFile = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -193,7 +210,7 @@ export const HardwarePanel: React.FC<HardwarePanelProps> = ({
           </button>
         </div>
 
-        <span className="mono" style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+        <span className="mono" style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
           {board.id}
         </span>
       </div>
@@ -201,15 +218,33 @@ export const HardwarePanel: React.FC<HardwarePanelProps> = ({
       <div className="pane-body">
         {activeTab === 'bench' && (
           <>
-            <BoardDiagram
-              board={board}
-              telemetry={telemetry}
-              selectedPortId={selectedPortId}
-              onSelectPort={setSelectedPortId}
-            />
+            {/* Split Stage: Clean Board Schematic + Dedicated Parts Animation Inspector */}
+            <div className="hardware-stage-split">
+              <BoardDiagram
+                board={board}
+                telemetry={telemetry}
+                selectedPartId={selectedPartId}
+                onSelectPart={setSelectedPartId}
+              />
+              <PartsAnimationStage
+                board={board}
+                selectedPartId={selectedPartId}
+                telemetry={telemetry}
+                isActive={isActive}
+                verificationMap={verificationMap}
+                appliedDraftItems={appliedDraftItems}
+                onSetVerification={onSetVerification}
+                onSetMotor={onSetMotor}
+                onPulseMotor={onPulseMotor}
+                onSetServo={onSetServo}
+                onSweepServo={onSweepServo}
+                onBeepBuzzer={onBeepBuzzer}
+                onSetNeoPixel={onSetNeoPixel}
+              />
+            </div>
 
             {!isActive && (
-              <div className="notice-box" style={{ borderLeft: 'none', borderRight: 'none' }}>
+              <div className="notice-box" style={{ borderBottom: '1px solid var(--border-subtle)' }}>
                 {t.hardware.noActiveConnection}
               </div>
             )}
@@ -218,7 +253,7 @@ export const HardwarePanel: React.FC<HardwarePanelProps> = ({
             <div className="section-block">
               <div className="section-bar">
                 <span className="section-title">{t.hardware.motorsSection}</span>
-                <button className="btn btn-sm" onClick={onStopAllMotors} disabled={!isActive}>
+                <button className="btn btn-sm btn-ghost" onClick={onStopAllMotors} disabled={!isActive}>
                   <Square size={10} />
                   <span>{t.hardware.stopAll}</span>
                 </button>
@@ -226,10 +261,10 @@ export const HardwarePanel: React.FC<HardwarePanelProps> = ({
               <table className="data-table">
                 <thead>
                   <tr>
-                    <th>ID / {t.hardware.pins}</th>
-                    <th style={{ width: '36%' }}>{t.hardware.speed}</th>
-                    <th>{t.hardware.status}</th>
-                    <th>{t.hardware.actions}</th>
+                    <th style={{ width: '24%' }}>ID / {t.hardware.pins}</th>
+                    <th style={{ width: '40%' }}>{t.hardware.speed}</th>
+                    <th style={{ width: '18%' }}>{t.hardware.status}</th>
+                    <th style={{ width: '18%', textAlign: 'right' }}>{t.hardware.actions}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -237,17 +272,21 @@ export const HardwarePanel: React.FC<HardwarePanelProps> = ({
                     const duty = telemetry.motors[m.id] ?? 0;
                     const vState = getStatus(m.id, m.verification);
                     return (
-                      <tr key={m.id} className={selectedPortId === m.id ? 'selected' : ''}>
+                      <tr
+                        key={m.id}
+                        className={`clickable ${selectedPartId === m.id ? 'selected' : ''}`}
+                        onClick={() => setSelectedPartId(m.id)}
+                      >
                         <td>
-                          <div className="mono" style={{ fontWeight: 600 }}>
+                          <span className="mono" style={{ fontWeight: 600 }}>
                             {m.id}
-                          </div>
-                          <div className="mono" style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
-                            GP{m.pinA} / GP{m.pinB}
-                          </div>
+                          </span>{' '}
+                          <span className="mono" style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                            GP{m.pinA}/{m.pinB}
+                          </span>
                         </td>
-                        <td>
-                          <div className="flex-between" style={{ marginBottom: 4 }}>
+                        <td onClick={(e) => e.stopPropagation()}>
+                          <div className="flex-row" style={{ gap: 10 }}>
                             <input
                               className="range-input"
                               type="range"
@@ -256,55 +295,40 @@ export const HardwarePanel: React.FC<HardwarePanelProps> = ({
                               step={5}
                               disabled={!isActive}
                               value={duty}
-                              onChange={(e) => onSetMotor(m.id, Number(e.target.value))}
+                              onChange={(e) => {
+                                setSelectedPartId(m.id);
+                                onSetMotor(m.id, Number(e.target.value));
+                              }}
                             />
-                            <span
-                              className="mono"
-                              style={{ minWidth: 44, textAlign: 'right', fontSize: 11.5 }}
-                            >
+                            <span className="mono" style={{ minWidth: 46, textAlign: 'right', fontSize: 12 }}>
                               {duty > 0 ? `+${duty}%` : `${duty}%`}
                             </span>
                           </div>
-                          <div className="meter-track">
-                            <div
-                              className={`meter-fill ${duty < 0 ? 'warn' : ''}`}
-                              style={{ width: `${Math.abs(duty)}%` }}
-                            />
-                          </div>
                         </td>
-                        <td>{renderBadge(vState)}</td>
-                        <td>
-                          <div className="flex-row" style={{ gap: 4 }}>
+                        <td>{renderStatusTag(vState, () => toggleConfirm(m.id, m.verification))}</td>
+                        <td style={{ textAlign: 'right' }} onClick={(e) => e.stopPropagation()}>
+                          <div className="flex-row" style={{ justifyContent: 'flex-end', gap: 2 }}>
                             <button
-                              className="btn btn-sm"
+                              className="btn btn-sm btn-ghost"
                               disabled={!isActive}
-                              onClick={() => onSetMotor(m.id, 0)}
-                              title={t.hardware.stop}
+                              onClick={() => {
+                                setSelectedPartId(m.id);
+                                onPulseMotor(m.id);
+                              }}
                             >
-                              <Square size={10} />
-                            </button>
-                            <button
-                              className="btn btn-sm"
-                              disabled={!isActive}
-                              onClick={() => onPulseMotor(m.id)}
-                            >
-                              <Zap size={10} />
+                              <Zap size={11} />
                               <span>{t.hardware.pulseVerify}</span>
                             </button>
-                            <button
-                              className="btn btn-sm btn-ok"
-                              onClick={() => onSetVerification(m.id, 'confirmed')}
-                              title={t.hardware.confirm}
-                            >
-                              <Check size={11} />
-                            </button>
-                            <button
-                              className="btn btn-sm"
-                              onClick={() => onSetVerification(m.id, 'unverified')}
-                              title={t.hardware.reject}
-                            >
-                              <X size={11} />
-                            </button>
+                            {duty !== 0 && (
+                              <button
+                                className="btn btn-icon-sm btn-ghost"
+                                disabled={!isActive}
+                                onClick={() => onSetMotor(m.id, 0)}
+                                title={t.hardware.stop}
+                              >
+                                <Square size={10} />
+                              </button>
+                            )}
                           </div>
                         </td>
                       </tr>
@@ -322,10 +346,10 @@ export const HardwarePanel: React.FC<HardwarePanelProps> = ({
               <table className="data-table">
                 <thead>
                   <tr>
-                    <th>ID / {t.hardware.pins}</th>
-                    <th style={{ width: '36%' }}>{t.hardware.angle}</th>
-                    <th>{t.hardware.status}</th>
-                    <th>{t.hardware.actions}</th>
+                    <th style={{ width: '24%' }}>ID / {t.hardware.pins}</th>
+                    <th style={{ width: '40%' }}>{t.hardware.angle}</th>
+                    <th style={{ width: '18%' }}>{t.hardware.status}</th>
+                    <th style={{ width: '18%', textAlign: 'right' }}>{t.hardware.actions}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -333,18 +357,21 @@ export const HardwarePanel: React.FC<HardwarePanelProps> = ({
                     const angle = telemetry.servos[s.id] ?? s.defaultAngle;
                     const vState = getStatus(s.id, s.verification);
                     return (
-                      <tr key={s.id} className={selectedPortId === s.id ? 'selected' : ''}>
+                      <tr
+                        key={s.id}
+                        className={`clickable ${selectedPartId === s.id ? 'selected' : ''}`}
+                        onClick={() => setSelectedPartId(s.id)}
+                      >
                         <td>
                           <span className="mono" style={{ fontWeight: 600 }}>
                             {s.id}
                           </span>{' '}
-                          <span className="mono" style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
+                          <span className="mono" style={{ fontSize: 11, color: 'var(--text-muted)' }}>
                             GP{s.pin}
                           </span>
                         </td>
-                        <td>
-                          <div className="flex-row" style={{ gap: 8 }}>
-                            <ServoGauge angle={angle} />
+                        <td onClick={(e) => e.stopPropagation()}>
+                          <div className="flex-row" style={{ gap: 10 }}>
                             <input
                               className="range-input"
                               type="range"
@@ -353,38 +380,28 @@ export const HardwarePanel: React.FC<HardwarePanelProps> = ({
                               step={5}
                               disabled={!isActive}
                               value={angle}
-                              onChange={(e) => onSetServo(s.id, Number(e.target.value))}
+                              onChange={(e) => {
+                                setSelectedPartId(s.id);
+                                onSetServo(s.id, Number(e.target.value));
+                              }}
                             />
-                            <span className="mono" style={{ minWidth: 34, textAlign: 'right' }}>
+                            <span className="mono" style={{ minWidth: 40, textAlign: 'right', fontSize: 12 }}>
                               {angle}°
                             </span>
                           </div>
                         </td>
-                        <td>{renderBadge(vState)}</td>
-                        <td>
-                          <div className="flex-row" style={{ gap: 4 }}>
-                            <button
-                              className="btn btn-sm"
-                              disabled={!isActive}
-                              onClick={() => onSweepServo(s.id)}
-                            >
-                              {t.hardware.sweepVerify}
-                            </button>
-                            <button
-                              className="btn btn-sm btn-ok"
-                              onClick={() => onSetVerification(s.id, 'confirmed')}
-                              title={t.hardware.confirm}
-                            >
-                              <Check size={11} />
-                            </button>
-                            <button
-                              className="btn btn-sm"
-                              onClick={() => onSetVerification(s.id, 'unverified')}
-                              title={t.hardware.reject}
-                            >
-                              <X size={11} />
-                            </button>
-                          </div>
+                        <td>{renderStatusTag(vState, () => toggleConfirm(s.id, s.verification))}</td>
+                        <td style={{ textAlign: 'right' }} onClick={(e) => e.stopPropagation()}>
+                          <button
+                            className="btn btn-sm btn-ghost"
+                            disabled={!isActive}
+                            onClick={() => {
+                              setSelectedPartId(s.id);
+                              onSweepServo(s.id);
+                            }}
+                          >
+                            {t.hardware.sweepVerify}
+                          </button>
                         </td>
                       </tr>
                     );
@@ -401,67 +418,59 @@ export const HardwarePanel: React.FC<HardwarePanelProps> = ({
               <table className="data-table">
                 <thead>
                   <tr>
-                    <th>Sensor / Port</th>
-                    <th>{t.hardware.value}</th>
-                    <th>{t.hardware.status}</th>
-                    <th>{t.hardware.actions}</th>
+                    <th style={{ width: '34%' }}>Sensor / Port</th>
+                    <th style={{ width: '44%' }}>{t.hardware.value}</th>
+                    <th style={{ width: '22%' }}>{t.hardware.status}</th>
                   </tr>
                 </thead>
                 <tbody>
-                  <tr>
+                  <tr
+                    className={`clickable ${selectedPartId === 'sensor-ultra' ? 'selected' : ''}`}
+                    onClick={() => setSelectedPartId('sensor-ultra')}
+                  >
                     <td>
                       <div>Ultrasonic (HC-SR04)</div>
                       <div className="mono" style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
-                        Grove2 · GP3 TRIG / GP2 ECHO
+                        Grove2 · GP3 / GP2
                       </div>
                     </td>
-                    <td style={{ width: '36%' }}>
-                      <div className="flex-between" style={{ marginBottom: 3 }}>
-                        <span className="mono">{telemetry.ultrasonicCm.toFixed(1)} cm</span>
-                        <span className="mono" style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
-                          0–120 cm
+                    <td>
+                      <div className="flex-row" style={{ gap: 10 }}>
+                        <div className="meter-track" style={{ flex: 1 }}>
+                          <div
+                            className={`meter-fill ${telemetry.ultrasonicCm < 20 ? 'ok' : ''}`}
+                            style={{ width: `${Math.min(100, (telemetry.ultrasonicCm / 120) * 100)}%` }}
+                          />
+                        </div>
+                        <span className="mono" style={{ minWidth: 62, textAlign: 'right' }}>
+                          {telemetry.ultrasonicCm.toFixed(1)} cm
                         </span>
                       </div>
-                      <div className="meter-track">
-                        <div
-                          className={`meter-fill ${telemetry.ultrasonicCm < 20 ? 'ok' : ''}`}
-                          style={{ width: `${Math.min(100, (telemetry.ultrasonicCm / 120) * 100)}%` }}
-                        />
-                      </div>
                     </td>
-                    <td>{renderBadge(getStatus('sensor-ultra', 'unverified'))}</td>
                     <td>
-                      <div className="flex-row" style={{ gap: 4 }}>
-                        <button
-                          className="btn btn-sm btn-ok"
-                          onClick={() => onSetVerification('sensor-ultra', 'confirmed')}
-                        >
-                          <Check size={11} />
-                        </button>
-                        <button
-                          className="btn btn-sm"
-                          onClick={() => onSetVerification('sensor-ultra', 'unverified')}
-                        >
-                          <X size={11} />
-                        </button>
-                      </div>
+                      {renderStatusTag(getStatus('sensor-ultra', 'unverified'), () =>
+                        toggleConfirm('sensor-ultra', 'unverified')
+                      )}
                     </td>
                   </tr>
 
-                  <tr>
+                  <tr
+                    className={`clickable ${selectedPartId === 'sensor-color' ? 'selected' : ''}`}
+                    onClick={() => setSelectedPartId('sensor-color')}
+                  >
                     <td>
-                      <div>Color Sensor (VEML6040)</div>
+                      <div>Color (VEML6040)</div>
                       <div className="mono" style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
-                        Grove5 · SoftI2C GP6/GP26 @ 0x10
+                        Grove5 · SoftI2C 0x10
                       </div>
                     </td>
                     <td>
-                      <div className="flex-row">
+                      <div className="flex-row" style={{ gap: 8 }}>
                         <span
                           style={{
-                            width: 14,
-                            height: 14,
-                            border: '1px solid #323C49',
+                            width: 12,
+                            height: 12,
+                            border: '1px solid var(--border-strong)',
                             background: `rgb(${telemetry.colorRgb.join(',')})`,
                             display: 'inline-block',
                           }}
@@ -469,31 +478,22 @@ export const HardwarePanel: React.FC<HardwarePanelProps> = ({
                         <span className="mono" style={{ fontWeight: 600 }}>
                           {colorLabelText}
                         </span>
-                        <span className="mono" style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
-                          RGB({telemetry.colorRgb.join(',')})
+                        <span className="mono" style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                          {telemetry.colorRgb.join(', ')}
                         </span>
                       </div>
                     </td>
-                    <td>{renderBadge(getStatus('sensor-color', 'unverified'))}</td>
                     <td>
-                      <div className="flex-row" style={{ gap: 4 }}>
-                        <button
-                          className="btn btn-sm btn-ok"
-                          onClick={() => onSetVerification('sensor-color', 'confirmed')}
-                        >
-                          <Check size={11} />
-                        </button>
-                        <button
-                          className="btn btn-sm"
-                          onClick={() => onSetVerification('sensor-color', 'unverified')}
-                        >
-                          <X size={11} />
-                        </button>
-                      </div>
+                      {renderStatusTag(getStatus('sensor-color', 'unverified'), () =>
+                        toggleConfirm('sensor-color', 'unverified')
+                      )}
                     </td>
                   </tr>
 
-                  <tr>
+                  <tr
+                    className={`clickable ${selectedPartId === 'sensor-reflect' ? 'selected' : ''}`}
+                    onClick={() => setSelectedPartId('sensor-reflect')}
+                  >
                     <td>
                       <div>IR Reflectance</div>
                       <div className="mono" style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
@@ -501,63 +501,45 @@ export const HardwarePanel: React.FC<HardwarePanelProps> = ({
                       </div>
                     </td>
                     <td>
-                      <div className="flex-between" style={{ marginBottom: 3 }}>
-                        <span className="mono">{telemetry.reflectanceAdc}</span>
-                        <span className="badge badge-info">
-                          {telemetry.reflectanceIsBlack ? t.sim.blackDetected : t.sim.whiteDetected}
+                      <div className="flex-row" style={{ gap: 10 }}>
+                        <div className="meter-track" style={{ flex: 1 }}>
+                          <div
+                            className={`meter-fill ${telemetry.reflectanceIsBlack ? 'warn' : ''}`}
+                            style={{ width: `${(telemetry.reflectanceAdc / 65535) * 100}%` }}
+                          />
+                        </div>
+                        <span className="mono" style={{ minWidth: 96, textAlign: 'right', fontSize: 11.5 }}>
+                          {telemetry.reflectanceAdc}{' '}
+                          <span style={{ color: telemetry.reflectanceIsBlack ? '#F59E0B' : 'var(--text-muted)' }}>
+                            {telemetry.reflectanceIsBlack ? t.sim.blackDetected : t.sim.whiteDetected}
+                          </span>
                         </span>
                       </div>
-                      <div className="meter-track">
-                        <div
-                          className={`meter-fill ${telemetry.reflectanceIsBlack ? 'warn' : ''}`}
-                          style={{ width: `${(telemetry.reflectanceAdc / 65535) * 100}%` }}
-                        />
-                      </div>
                     </td>
-                    <td>{renderBadge(getStatus('sensor-reflect', 'unverified'))}</td>
                     <td>
-                      <div className="flex-row" style={{ gap: 4 }}>
-                        <button
-                          className="btn btn-sm btn-ok"
-                          onClick={() => onSetVerification('sensor-reflect', 'confirmed')}
-                        >
-                          <Check size={11} />
-                        </button>
-                        <button
-                          className="btn btn-sm"
-                          onClick={() => onSetVerification('sensor-reflect', 'unverified')}
-                        >
-                          <X size={11} />
-                        </button>
-                      </div>
+                      {renderStatusTag(getStatus('sensor-reflect', 'unverified'), () =>
+                        toggleConfirm('sensor-reflect', 'unverified')
+                      )}
                     </td>
                   </tr>
 
                   {appliedDraftItems.map((item) => (
-                    <tr key={item.id}>
+                    <tr
+                      key={item.id}
+                      className={`clickable ${selectedPartId === item.id ? 'selected' : ''}`}
+                      onClick={() => setSelectedPartId(item.id)}
+                    >
                       <td>
                         <div>{item.deviceName}</div>
                         <div className="mono" style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
-                          {item.portOrPins} · AI Draft ({Math.round(item.confidence * 100)}%)
+                          {item.portOrPins} · {Math.round(item.confidence * 100)}%
                         </div>
                       </td>
                       <td style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>{item.notes}</td>
-                      <td>{renderBadge(getStatus(item.id, item.verification))}</td>
                       <td>
-                        <div className="flex-row" style={{ gap: 4 }}>
-                          <button
-                            className="btn btn-sm btn-ok"
-                            onClick={() => onSetVerification(item.id, 'confirmed')}
-                          >
-                            <Check size={11} />
-                          </button>
-                          <button
-                            className="btn btn-sm"
-                            onClick={() => onSetVerification(item.id, 'unverified')}
-                          >
-                            <X size={11} />
-                          </button>
-                        </div>
+                        {renderStatusTag(getStatus(item.id, item.verification), () =>
+                          toggleConfirm(item.id, item.verification)
+                        )}
                       </td>
                     </tr>
                   ))}
@@ -565,40 +547,50 @@ export const HardwarePanel: React.FC<HardwarePanelProps> = ({
               </table>
             </div>
 
-            {/* Onboard Peripherals Row */}
+            {/* Quiet Onboard Peripherals Strip */}
             <div className="section-block">
               <div className="section-bar">
                 <span className="section-title">{t.hardware.onboardSection}</span>
               </div>
-              <div style={{ padding: '8px 12px', display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
+              <div
+                style={{
+                  padding: '8px 12px',
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  gap: 12,
+                  alignItems: 'center',
+                }}
+              >
                 {board.neopixel && (
-                  <div className="flex-row" style={{ gap: 5 }}>
-                    <span className="field-label">
-                      {t.hardware.neopixelColor} (GP{board.neopixel.pin}):
-                    </span>
-                    {[
-                      { label: 'Blue', rgb: [0, 60, 180] as [number, number, number] },
-                      { label: 'Green', rgb: [0, 140, 40] as [number, number, number] },
-                      { label: 'Red', rgb: [160, 20, 20] as [number, number, number] },
-                      { label: 'Off', rgb: [0, 0, 0] as [number, number, number] },
-                    ].map((c) => (
-                      <button
-                        key={c.label}
-                        className="btn btn-sm"
-                        disabled={!isActive}
-                        onClick={() => onSetNeoPixel(c.rgb)}
-                      >
-                        {c.label}
-                      </button>
-                    ))}
-                  </div>
+                  <button
+                    className={`btn btn-sm ${selectedPartId === 'NEOPIXEL' ? 'btn-active' : 'btn-ghost'}`}
+                    onClick={() => setSelectedPartId('NEOPIXEL')}
+                  >
+                    <span
+                      style={{
+                        width: 8,
+                        height: 8,
+                        borderRadius: '50%',
+                        background: `rgb(${telemetry.neopixel.join(',')})`,
+                        border: '1px solid var(--border-strong)',
+                      }}
+                    />
+                    <span className="mono">NeoPixel GP{board.neopixel.pin}</span>
+                  </button>
                 )}
 
                 {board.buzzer && (
-                  <button className="btn btn-sm" disabled={!isActive} onClick={onBeepBuzzer}>
+                  <button
+                    className={`btn btn-sm ${selectedPartId === 'BUZZER' ? 'btn-active' : 'btn-ghost'}`}
+                    disabled={!isActive}
+                    onClick={() => {
+                      setSelectedPartId('BUZZER');
+                      onBeepBuzzer();
+                    }}
+                  >
                     <Volume2 size={12} />
-                    <span>
-                      {t.hardware.beepVerify} (GP{board.buzzer.pin})
+                    <span className="mono">
+                      {t.hardware.beepVerify} GP{board.buzzer.pin}
                     </span>
                   </button>
                 )}
@@ -606,9 +598,18 @@ export const HardwarePanel: React.FC<HardwarePanelProps> = ({
                 {board.buttons.map((b) => {
                   const pressed = Boolean(telemetry.buttons[b.id]);
                   return (
-                    <span key={b.id} className={`badge ${pressed ? 'badge-info' : ''}`}>
-                      {b.id} GP{b.pin}: {pressed ? t.hardware.buttonPressed : t.hardware.buttonIdle}
-                    </span>
+                    <button
+                      key={b.id}
+                      className={`btn btn-sm ${selectedPartId === b.id ? 'btn-active' : 'btn-ghost'}`}
+                      onClick={() => setSelectedPartId(b.id)}
+                    >
+                      <span className={`status-tag ${pressed ? 'info' : ''}`}>
+                        <span className="status-tag-dot" />
+                        <span>
+                          {b.id} GP{b.pin}: {pressed ? t.hardware.buttonPressed : t.hardware.buttonIdle}
+                        </span>
+                      </span>
+                    </button>
                   );
                 })}
               </div>
@@ -631,13 +632,12 @@ export const HardwarePanel: React.FC<HardwarePanelProps> = ({
               </button>
             </div>
 
-            {/* System Identity */}
             {systemInfo && (
-              <div className="section-block" style={{ padding: '8px 12px' }}>
-                <div className="field-label" style={{ marginBottom: 4 }}>
+              <div className="section-block" style={{ padding: '9px 12px' }}>
+                <div className="field-label" style={{ marginBottom: 3 }}>
                   {t.scan.systemInfo}
                 </div>
-                <div className="mono" style={{ fontSize: 11.5, color: 'var(--text-primary)' }}>
+                <div className="mono" style={{ fontSize: 12 }}>
                   {systemInfo.machine} · {systemInfo.implementation} ({systemInfo.sysname} {systemInfo.release})
                 </div>
                 <div className="mono" style={{ fontSize: 11, color: 'var(--text-muted)' }}>
@@ -646,7 +646,6 @@ export const HardwarePanel: React.FC<HardwarePanelProps> = ({
               </div>
             )}
 
-            {/* I2C Bus Results */}
             <div className="section-block">
               <div className="section-bar">
                 <span className="section-title">{t.scan.i2cBusTitle}</span>
@@ -663,7 +662,7 @@ export const HardwarePanel: React.FC<HardwarePanelProps> = ({
                       <th>{t.scan.i2cBus}</th>
                       <th>{t.scan.i2cDetected}</th>
                       <th>{t.scan.i2cWhoAmI}</th>
-                      <th>{t.hardware.actions}</th>
+                      <th style={{ textAlign: 'right' }}>{t.hardware.actions}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -673,11 +672,11 @@ export const HardwarePanel: React.FC<HardwarePanelProps> = ({
                           {dev.hexAddress}
                         </td>
                         <td className="mono" style={{ fontSize: 11 }}>
-                          {dev.soft ? 'SoftI2C' : 'I2C'} GP{dev.sda}/GP{dev.scl}
+                          {dev.soft ? 'SoftI2C' : 'I2C'} GP{dev.sda}/{dev.scl}
                         </td>
                         <td>
                           <div>{dev.knownName ?? `Unknown I2C device @ ${dev.hexAddress}`}</div>
-                          <div style={{ marginTop: 2 }}>{renderBadge(dev.verification)}</div>
+                          <div style={{ marginTop: 2 }}>{renderStatusTag(dev.verification)}</div>
                         </td>
                         <td className="mono" style={{ fontSize: 10.5, color: 'var(--text-secondary)' }}>
                           {dev.whoAmI && Object.keys(dev.whoAmI).length > 0
@@ -686,10 +685,10 @@ export const HardwarePanel: React.FC<HardwarePanelProps> = ({
                                 .join(' ')
                             : '—'}
                         </td>
-                        <td>
-                          <div className="flex-row" style={{ gap: 4 }}>
+                        <td style={{ textAlign: 'right' }}>
+                          <div className="flex-row" style={{ justifyContent: 'flex-end', gap: 4 }}>
                             <button
-                              className="btn btn-sm"
+                              className="btn btn-sm btn-ghost"
                               disabled={!isActive}
                               onClick={() => onProbeI2CRegs(dev)}
                             >
@@ -711,7 +710,6 @@ export const HardwarePanel: React.FC<HardwarePanelProps> = ({
               )}
             </div>
 
-            {/* Filesystem & Imports Inspection */}
             <div className="section-block">
               <div className="section-bar">
                 <span className="section-title">{t.scan.fsTitle}</span>
@@ -740,11 +738,11 @@ export const HardwarePanel: React.FC<HardwarePanelProps> = ({
                         </td>
                         <td>
                           <div className="mono" style={{ fontSize: 11 }}>
-                            {f.imports.length > 0 ? `imports: ${f.imports.join(', ')}` : 'imports: —'}
+                            {f.imports.length > 0 ? f.imports.join(', ') : '—'}
                           </div>
                           {f.pinHints.length > 0 && (
                             <div className="mono" style={{ fontSize: 10.5, color: 'var(--accent-bright)' }}>
-                              pins: {f.pinHints.map((p) => `GP${p}`).join(', ')}
+                              {f.pinHints.map((p) => `GP${p}`).join(' ')}
                             </div>
                           )}
                         </td>
@@ -755,7 +753,6 @@ export const HardwarePanel: React.FC<HardwarePanelProps> = ({
               )}
             </div>
 
-            {/* Live GPIO / ADC Activity Delta Scanner */}
             <div className="section-block">
               <div className="section-bar">
                 <div>
@@ -804,13 +801,10 @@ export const HardwarePanel: React.FC<HardwarePanelProps> = ({
                           {s.delta >= 0 ? `+${s.delta}` : s.delta}
                         </td>
                         <td>
-                          {s.reacting ? (
-                            <span className="badge badge-confirmed pulse-active">
-                              {t.scan.deltaReacting}
-                            </span>
-                          ) : (
-                            <span className="badge">{t.scan.deltaQuiet}</span>
-                          )}
+                          <span className={`status-tag ${s.reacting ? 'confirmed pulse-active' : ''}`}>
+                            <span className="status-tag-dot" />
+                            <span>{s.reacting ? t.scan.deltaReacting : t.scan.deltaQuiet}</span>
+                          </span>
                         </td>
                       </tr>
                     ))}
@@ -858,7 +852,7 @@ export const HardwarePanel: React.FC<HardwarePanelProps> = ({
                   <img
                     src={photoPreview}
                     alt="Uploaded wiring preview"
-                    style={{ maxHeight: 170, maxWidth: '100%', display: 'block', margin: '0 auto' }}
+                    style={{ maxHeight: 165, maxWidth: '100%', display: 'block', margin: '0 auto' }}
                   />
                 </div>
               )}
@@ -895,12 +889,15 @@ export const HardwarePanel: React.FC<HardwarePanelProps> = ({
               <div className="section-block">
                 <div className="section-bar">
                   <span className="section-title">{t.photo.draftHeader}</span>
-                  <span className="badge badge-unverified">
-                    {t.photo.confidence}: {Math.round(wiringDraft.confidence * 100)}%
+                  <span className="status-tag unverified">
+                    <span className="status-tag-dot" />
+                    <span>
+                      {t.photo.confidence}: {Math.round(wiringDraft.confidence * 100)}%
+                    </span>
                   </span>
                 </div>
 
-                <div style={{ padding: '8px 12px', display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <div style={{ padding: '9px 12px', display: 'flex', flexDirection: 'column', gap: 8 }}>
                   <div className="mono" style={{ fontSize: 12 }}>
                     <strong>{t.photo.boardGuess}:</strong> {wiringDraft.boardGuess}
                   </div>
@@ -936,7 +933,7 @@ export const HardwarePanel: React.FC<HardwarePanelProps> = ({
                       <tr key={item.id}>
                         <td>
                           <input
-                            className="input input-sm mono"
+                            className="input-quiet mono"
                             style={{ width: '100%' }}
                             value={item.portOrPins}
                             onChange={(e) =>
@@ -946,7 +943,7 @@ export const HardwarePanel: React.FC<HardwarePanelProps> = ({
                         </td>
                         <td>
                           <input
-                            className="input input-sm"
+                            className="input-quiet"
                             style={{ width: '100%' }}
                             value={item.deviceName}
                             onChange={(e) =>
@@ -955,8 +952,11 @@ export const HardwarePanel: React.FC<HardwarePanelProps> = ({
                           />
                         </td>
                         <td>
-                          <span className="badge badge-unverified">
-                            {t.hardware.unverified} ({Math.round(item.confidence * 100)}%)
+                          <span className="status-tag unverified">
+                            <span className="status-tag-dot" />
+                            <span>
+                              {t.hardware.unverified} ({Math.round(item.confidence * 100)}%)
+                            </span>
                           </span>
                         </td>
                       </tr>
@@ -985,7 +985,7 @@ export const HardwarePanel: React.FC<HardwarePanelProps> = ({
                       className="mono"
                       style={{
                         margin: 0,
-                        padding: 8,
+                        padding: 10,
                         background: '#000',
                         border: '1px solid var(--border-subtle)',
                         fontSize: 11,

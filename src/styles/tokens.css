@@ -1,50 +1,51 @@
 /* RoboBench Precision Instrument Design System
- * Flat dark-mode surface tokens inspired by Saleae Logic & KiCad.
- * Zero gradients, zero glassmorphism blur, zero glowing shadows.
+ * Pure flat dark hierarchy inspired by Saleae Logic & KiCad.
+ * Zero gradients, zero blur, zero glow shadows, zero stacked cards.
  */
 
 :root {
-  /* Surfaces */
-  --bg-canvas: #0b0d10;
+  /* Strict Flat Surfaces */
+  --bg-canvas: #000000;
   --bg-void: #000000;
-  --bg-panel: #12161b;
-  --bg-control: #171c23;
-  --bg-control-hover: #1d242d;
-  --bg-control-active: #222b36;
-  --bg-inset: #0e1116;
+  --bg-panel: #0d1014;
+  --bg-active: #151a21;
+  --bg-control: #0d1014;
+  --bg-control-hover: #151a21;
+  --bg-control-active: #1a212b;
+  --bg-inset: #080a0d;
 
   /* Hairlines */
-  --border-subtle: #232a33;
-  --border-strong: #323c49;
+  --border-subtle: #222933;
+  --border-strong: #2f3947;
   --border-focus: #3b82f6;
 
   /* Typography Ink */
   --text-primary: #e5eaf0;
-  --text-secondary: #9aa6b5;
-  --text-muted: #6c7888;
-  --text-inverse: #0b0d10;
+  --text-secondary: #98a4b3;
+  --text-muted: #647080;
+  --text-inverse: #000000;
 
-  /* Functional Engineering Accents */
+  /* Restrained Technical Accents */
   --accent-primary: #3b82f6;
   --accent-bright: #60a5fa;
-  --accent-tint: rgba(59, 130, 246, 0.14);
+  --accent-tint: rgba(59, 130, 246, 0.12);
 
   --status-ok: #22c55e;
-  --status-ok-tint: rgba(34, 197, 94, 0.14);
+  --status-ok-tint: rgba(34, 197, 94, 0.1);
   --status-warn: #f59e0b;
-  --status-warn-tint: rgba(245, 158, 11, 0.14);
+  --status-warn-tint: rgba(245, 158, 11, 0.1);
   --status-danger: #ef4444;
-  --status-danger-tint: rgba(239, 68, 68, 0.16);
+  --status-danger-tint: rgba(239, 68, 68, 0.14);
   --status-sim: #38bdf8;
-  --status-sim-tint: rgba(56, 189, 248, 0.14);
+  --status-sim-tint: rgba(56, 189, 248, 0.1);
 
-  /* Fonts */
+  /* Typography */
   --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --font-mono: 'JetBrains Mono', 'Cascadia Code', 'Fira Code', Consolas, ui-monospace, monospace;
 
   /* Geometry */
-  --radius-sm: 3px;
-  --radius-md: 4px;
+  --radius-sm: 2px;
+  --radius-md: 3px;
   --topbar-height: 44px;
-  --footer-height: 32px;
+  --footer-height: 30px;
 }

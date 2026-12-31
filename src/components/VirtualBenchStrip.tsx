@@ -18,7 +18,11 @@ interface VirtualBenchStripProps {
   onToggleSimRules: () => void;
 }
 
-const COLOR_SWATCHES: Array<{ labelKey: 'blue' | 'red' | 'green' | 'neutral'; rgb: [number, number, number]; hex: string }> = [
+const COLOR_SWATCHES: Array<{
+  labelKey: 'blue' | 'red' | 'green' | 'neutral';
+  rgb: [number, number, number];
+  hex: string;
+}> = [
   { labelKey: 'blue', rgb: [40, 68, 210], hex: '#2844D2' },
   { labelKey: 'red', rgb: [215, 42, 42], hex: '#D72A2A' },
   { labelKey: 'green', rgb: [38, 185, 68], hex: '#26B944' },
@@ -39,27 +43,27 @@ export const VirtualBenchStrip: React.FC<VirtualBenchStripProps> = ({
     <div>
       <div className="banner-strip sim">
         <div className="flex-row">
-          <Activity size={14} />
-          <strong>{t.sim.bannerTitle}</strong>
-          <span style={{ color: 'var(--text-secondary)' }}>|</span>
-          <label className="flex-row" style={{ gap: 6 }}>
-            <span style={{ fontSize: 11, color: 'var(--text-secondary)' }}>{t.sim.scenarioLabel}:</span>
-            <select
-              className="select select-sm"
-              value={scenario}
-              onChange={(e) => onChangeScenario(e.target.value as SimScenarioId)}
-            >
-              <option value="robo-pico-wro">{t.sim.scenarioRoboPico}</option>
-              <option value="generic-rp2040">{t.sim.scenarioGeneric}</option>
-            </select>
-          </label>
+          <Activity size={13} />
+          <span className="mono" style={{ fontSize: 11.5, fontWeight: 600 }}>
+            {t.sim.bannerTitle}
+          </span>
+          <span style={{ color: 'var(--border-strong)' }}>|</span>
+          <select
+            className="select-quiet"
+            aria-label={t.sim.scenarioLabel}
+            value={scenario}
+            onChange={(e) => onChangeScenario(e.target.value as SimScenarioId)}
+          >
+            <option value="robo-pico-wro">{t.sim.scenarioRoboPico}</option>
+            <option value="generic-rp2040">{t.sim.scenarioGeneric}</option>
+          </select>
         </div>
 
         <button
           className={`btn btn-sm ${simRulesRunning ? 'btn-ok' : 'btn-primary'}`}
           onClick={onToggleSimRules}
         >
-          {simRulesRunning ? <Square size={11} /> : <Play size={11} />}
+          {simRulesRunning ? <Square size={10} /> : <Play size={10} />}
           <span>{simRulesRunning ? t.sim.stopRuleLoop : t.sim.liveRuleLoop}</span>
         </button>
       </div>
@@ -68,7 +72,7 @@ export const VirtualBenchStrip: React.FC<VirtualBenchStripProps> = ({
         <div className="sim-control-cell">
           <div className="flex-between">
             <span className="field-label">{t.sim.ultrasonicCm}</span>
-            <span className="mono" style={{ fontSize: 12, color: 'var(--accent-bright)' }}>
+            <span className="mono" style={{ fontSize: 11.5, color: 'var(--accent-bright)' }}>
               {telemetry.ultrasonicCm.toFixed(1)} cm
             </span>
           </div>
@@ -97,16 +101,16 @@ export const VirtualBenchStrip: React.FC<VirtualBenchStripProps> = ({
                 <button
                   key={sw.labelKey}
                   type="button"
-                  className={`btn btn-sm ${active ? 'btn-active' : ''}`}
-                  style={{ flex: 1, padding: '0 4px' }}
+                  className={`btn btn-sm ${active ? 'btn-active' : 'btn-ghost'}`}
+                  style={{ flex: 1, padding: 0 }}
                   onClick={() => onUpdateSensor({ colorRgb: sw.rgb })}
                 >
                   <span
                     style={{
-                      width: 8,
-                      height: 8,
+                      width: 9,
+                      height: 9,
                       background: sw.hex,
-                      border: '1px solid #323C49',
+                      border: '1px solid var(--border-strong)',
                       display: 'inline-block',
                     }}
                   />
@@ -120,7 +124,10 @@ export const VirtualBenchStrip: React.FC<VirtualBenchStripProps> = ({
           <div className="flex-between">
             <span className="field-label">{t.sim.reflectanceAdc}</span>
             <span className="mono" style={{ fontSize: 11 }}>
-              {telemetry.reflectanceAdc} ({telemetry.reflectanceIsBlack ? t.sim.blackDetected : t.sim.whiteDetected})
+              {telemetry.reflectanceAdc}{' '}
+              <span style={{ color: telemetry.reflectanceIsBlack ? '#F59E0B' : 'var(--text-muted)' }}>
+                {telemetry.reflectanceIsBlack ? t.sim.blackDetected : t.sim.whiteDetected}
+              </span>
             </span>
           </div>
           <input
@@ -145,11 +152,11 @@ export const VirtualBenchStrip: React.FC<VirtualBenchStripProps> = ({
                 <button
                   key={btnId}
                   type="button"
-                  className={`btn btn-sm ${pressed ? 'btn-active' : ''}`}
+                  className={`btn btn-sm mono ${pressed ? 'btn-active' : 'btn-ghost'}`}
                   style={{ flex: 1 }}
                   onClick={() => onUpdateSensor({ buttonId: btnId, buttonPressed: !pressed })}
                 >
-                  {btnId}: {pressed ? '0 (ON)' : '1'}
+                  {btnId}: {pressed ? '0' : '1'}
                 </button>
               );
             })}

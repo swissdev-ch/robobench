@@ -159,17 +159,18 @@ export const ProgrammingPanel: React.FC<ProgrammingPanelProps> = ({
     setReplInput('');
   };
 
-  const renderActionEditor = (
+  const renderInlineAction = (
     rule: AutomationRule,
     field: 'thenAction' | 'elseAction',
-    keyword: string
+    keyword: string,
+    muted = false
   ) => {
     const act = rule[field];
     return (
-      <div className="rule-row-line">
-        <span className="rule-keyword">{keyword}</span>
+      <span className="flex-row" style={{ gap: 4 }}>
+        <span className={`rule-keyword ${muted ? 'rule-keyword-muted' : ''}`}>{keyword}</span>
         <select
-          className="select select-sm"
+          className="select-quiet"
           value={act.target}
           onChange={(e) =>
             updateAction(rule.id, field, e.target.value as RuleActionTarget, act.value)
@@ -186,7 +187,7 @@ export const ProgrammingPanel: React.FC<ProgrammingPanelProps> = ({
 
         {act.target === 'NEOPIXEL' && (
           <select
-            className="select select-sm"
+            className="select-quiet"
             value={act.value}
             onChange={(e) => updateRule(rule.id, { [field]: { ...act, value: e.target.value } })}
           >
@@ -199,14 +200,14 @@ export const ProgrammingPanel: React.FC<ProgrammingPanelProps> = ({
 
         {(act.target === 'M1' || act.target === 'M2' || act.target === 'S1' || act.target === 'S4' || act.target === 'BUZZER') && (
           <input
-            className="input input-sm mono"
+            className="input-quiet mono"
             type="number"
-            style={{ width: 72 }}
+            style={{ width: 58 }}
             value={act.value}
             onChange={(e) => updateRule(rule.id, { [field]: { ...act, value: e.target.value } })}
           />
         )}
-      </div>
+      </span>
     );
   };
 
@@ -234,14 +235,12 @@ export const ProgrammingPanel: React.FC<ProgrammingPanelProps> = ({
           </button>
         </div>
 
-        <div className="flex-row" style={{ gap: 6 }}>
-          <span className={`badge ${detached ? 'badge-unverified' : 'badge-info'}`}>
-            {detached ? t.programming.syncStatusDetached : t.programming.syncStatusSynced}
-          </span>
-        </div>
+        <span className={`status-tag ${detached ? 'unverified' : 'info'}`}>
+          <span className="status-tag-dot" />
+          <span>{detached ? t.programming.syncStatusDetached : t.programming.syncStatusSynced}</span>
+        </span>
       </div>
 
-      {/* Main Programming Body */}
       <div className="pane-body">
         {activeTab === 'rules' && (
           <div>
@@ -251,7 +250,7 @@ export const ProgrammingPanel: React.FC<ProgrammingPanelProps> = ({
                   <Plus size={12} />
                   <span>{t.programming.addRule}</span>
                 </button>
-                <button className="btn btn-sm" onClick={onResetPresetRules}>
+                <button className="btn btn-sm btn-ghost" onClick={onResetPresetRules}>
                   <RefreshCw size={11} />
                   <span>{t.programming.resetPresetRules}</span>
                 </button>
@@ -263,9 +262,10 @@ export const ProgrammingPanel: React.FC<ProgrammingPanelProps> = ({
             </div>
 
             {rules.map((rule, idx) => (
-              <div key={rule.id} className="rule-row" style={{ opacity: rule.enabled ? 1 : 0.5 }}>
+              <div key={rule.id} className={`rule-strip ${rule.enabled ? '' : 'disabled'}`}>
+                {/* Line 1: Condition + Compact Row Actions */}
                 <div className="flex-between">
-                  <div className="rule-row-line">
+                  <div className="rule-strip-line">
                     <input
                       type="checkbox"
                       checked={rule.enabled}
@@ -274,7 +274,7 @@ export const ProgrammingPanel: React.FC<ProgrammingPanelProps> = ({
                     />
                     <span className="rule-keyword">{t.programming.ifLabel}</span>
                     <select
-                      className="select select-sm"
+                      className="select-quiet"
                       value={rule.sensor}
                       onChange={(e) => updateRuleSensor(rule.id, e.target.value as RuleSensorKey)}
                     >
@@ -288,7 +288,7 @@ export const ProgrammingPanel: React.FC<ProgrammingPanelProps> = ({
                     {rule.sensor === 'ultrasonic_cm' ? (
                       <>
                         <select
-                          className="select select-sm mono"
+                          className="select-quiet mono"
                           value={rule.operator}
                           onChange={(e) =>
                             updateRule(rule.id, { operator: e.target.value as RuleOperator })
@@ -299,9 +299,9 @@ export const ProgrammingPanel: React.FC<ProgrammingPanelProps> = ({
                           <option value="==">==</option>
                         </select>
                         <input
-                          className="input input-sm mono"
+                          className="input-quiet mono"
                           type="number"
-                          style={{ width: 64 }}
+                          style={{ width: 52 }}
                           value={rule.threshold}
                           onChange={(e) => updateRule(rule.id, { threshold: e.target.value })}
                         />
@@ -311,12 +311,12 @@ export const ProgrammingPanel: React.FC<ProgrammingPanelProps> = ({
                       </>
                     ) : (
                       <>
-                        <span className="mono" style={{ color: 'var(--text-muted)' }}>
-                          ==
+                        <span className="mono" style={{ color: 'var(--text-muted)', fontSize: 11 }}>
+                          =
                         </span>
                         {rule.sensor === 'color' && (
                           <select
-                            className="select select-sm"
+                            className="select-quiet"
                             value={rule.threshold}
                             onChange={(e) => updateRule(rule.id, { threshold: e.target.value })}
                           >
@@ -327,7 +327,7 @@ export const ProgrammingPanel: React.FC<ProgrammingPanelProps> = ({
                         )}
                         {rule.sensor === 'reflectance' && (
                           <select
-                            className="select select-sm"
+                            className="select-quiet"
                             value={rule.threshold}
                             onChange={(e) => updateRule(rule.id, { threshold: e.target.value })}
                           >
@@ -337,7 +337,7 @@ export const ProgrammingPanel: React.FC<ProgrammingPanelProps> = ({
                         )}
                         {(rule.sensor === 'btn1' || rule.sensor === 'btn2') && (
                           <select
-                            className="select select-sm"
+                            className="select-quiet"
                             value={rule.threshold}
                             onChange={(e) => updateRule(rule.id, { threshold: e.target.value })}
                           >
@@ -349,29 +349,33 @@ export const ProgrammingPanel: React.FC<ProgrammingPanelProps> = ({
                     )}
                   </div>
 
-                  <div className="flex-row" style={{ gap: 2 }}>
+                  <div className="flex-row" style={{ gap: 1 }}>
                     <button
-                      className="btn btn-sm btn-ghost"
+                      className="btn btn-icon-sm btn-ghost"
                       disabled={idx === 0}
                       onClick={() => moveRule(idx, -1)}
                     >
                       <ArrowUp size={11} />
                     </button>
                     <button
-                      className="btn btn-sm btn-ghost"
+                      className="btn btn-icon-sm btn-ghost"
                       disabled={idx === rules.length - 1}
                       onClick={() => moveRule(idx, 1)}
                     >
                       <ArrowDown size={11} />
                     </button>
-                    <button className="btn btn-sm btn-ghost" onClick={() => deleteRule(rule.id)}>
+                    <button className="btn btn-icon-sm btn-ghost" onClick={() => deleteRule(rule.id)}>
                       <Trash2 size={11} />
                     </button>
                   </div>
                 </div>
 
-                {renderActionEditor(rule, 'thenAction', t.programming.thenLabel)}
-                {renderActionEditor(rule, 'elseAction', t.programming.elseLabel)}
+                {/* Line 2: Compact THEN + ELSE inline strip */}
+                <div className="rule-strip-line" style={{ paddingLeft: 20, gap: 10 }}>
+                  {renderInlineAction(rule, 'thenAction', t.programming.thenLabel)}
+                  <span style={{ color: 'var(--border-strong)' }}>|</span>
+                  {renderInlineAction(rule, 'elseAction', t.programming.elseLabel, true)}
+                </div>
               </div>
             ))}
           </div>
@@ -380,20 +384,20 @@ export const ProgrammingPanel: React.FC<ProgrammingPanelProps> = ({
         {activeTab === 'code' && (
           <div className="code-editor-wrap">
             <div className="section-bar" style={{ flexWrap: 'wrap' }}>
-              <div className="flex-row" style={{ gap: 6, flexWrap: 'wrap' }}>
+              <div className="flex-row" style={{ gap: 4, flexWrap: 'wrap' }}>
                 {detached ? (
-                  <button className="btn btn-sm" onClick={() => onToggleDetached(false)}>
+                  <button className="btn btn-sm btn-ghost" onClick={() => onToggleDetached(false)}>
                     <Lock size={11} />
                     <span>{t.programming.resyncBtn}</span>
                   </button>
                 ) : (
-                  <button className="btn btn-sm" onClick={() => onToggleDetached(true)}>
+                  <button className="btn btn-sm btn-ghost" onClick={() => onToggleDetached(true)}>
                     <Unlock size={11} />
                     <span>{t.programming.detachBtn}</span>
                   </button>
                 )}
 
-                <button className="btn btn-sm" disabled={!isActive} onClick={onRunSnippet}>
+                <button className="btn btn-sm btn-ghost" disabled={!isActive} onClick={onRunSnippet}>
                   <Play size={11} />
                   <span>{t.programming.runSnippet}</span>
                 </button>
@@ -403,14 +407,14 @@ export const ProgrammingPanel: React.FC<ProgrammingPanelProps> = ({
                   <span>{t.programming.uploadMain}</span>
                 </button>
 
-                <button className="btn btn-sm" onClick={handleDownloadPy}>
+                <button className="btn btn-sm btn-ghost" onClick={handleDownloadPy}>
                   <Download size={11} />
                   <span>{t.programming.downloadPy}</span>
                 </button>
               </div>
 
               <button
-                className="btn btn-sm btn-active"
+                className="btn btn-sm btn-ghost"
                 disabled={isAiBusy || !hasByokKey}
                 onClick={onAdaptScriptWithAi}
                 title={t.programming.aiAdaptPorts}
@@ -460,14 +464,14 @@ export const ProgrammingPanel: React.FC<ProgrammingPanelProps> = ({
             &gt;&gt;&gt;
           </span>
           <input
-            className="input input-sm mono"
+            className="input-quiet mono"
             style={{ flex: 1 }}
             disabled={!isActive}
             value={replInput}
             onChange={(e) => setReplInput(e.target.value)}
             placeholder={t.programming.consolePlaceholder}
           />
-          <button className="btn btn-sm" type="submit" disabled={!isActive || !replInput.trim()}>
+          <button className="btn btn-sm btn-ghost" type="submit" disabled={!isActive || !replInput.trim()}>
             <Send size={11} />
             <span>{t.programming.send}</span>
           </button>
