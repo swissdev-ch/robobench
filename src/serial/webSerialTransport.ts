@@ -27,6 +27,8 @@ import type { MicroPythonTransport, RawPinSample, TransportCallbacks } from './t
 interface WebSerialPort {
   open(options: { baudRate: number }): Promise<void>;
   close(): Promise<void>;
+  setSignals?(signals: { dataTerminalReady?: boolean; requestToSend?: boolean }): Promise<void>;
+  getInfo?(): { usbVendorId?: number; usbProductId?: number };
   readable: ReadableStream<Uint8Array> | null;
   writable: WritableStream<Uint8Array> | null;
 }
@@ -35,6 +37,45 @@ interface NavigatorWithSerial extends Navigator {
   serial?: {
     requestPort(options?: { filters?: Array<{ usbVendorId?: number }> }): Promise<WebSerialPort>;
   };
+}
+
+export type SerialErrorCode =
+  | 'cancelled'
+  | 'port_busy'
+  | 'unsupported'
+  | 'repl_timeout'
+  | 'unknown';
+
+export interface ClassifiedSerialError {
+  code: SerialErrorCode;
+  rawMessage: string;
+}
+
+export function classifySerialError(err: unknown): ClassifiedSerialError {
+  const name = err instanceof Error ? err.name : '';
+  const msg = err instanceof Error ? err.message : String(err);
+  const lower = msg.toLowerCase();
+
+  if (name === 'NotFoundError' || lower.includes('no port selected') || lower.includes('user cancelled')) {
+    return { code: 'cancelled', rawMessage: msg };
+  }
+  if (
+    name === 'NetworkError' ||
+    name === 'InvalidStateError' ||
+    lower.includes('failed to open') ||
+    lower.includes('access denied') ||
+    lower.includes('already open') ||
+    lower.includes('in use')
+  ) {
+    return { code: 'port_busy', rawMessage: msg };
+  }
+  if (lower.includes('timeout')) {
+    return { code: 'repl_timeout', rawMessage: msg };
+  }
+  if (lower.includes('not supported') || name === 'SecurityError') {
+    return { code: 'unsupported', rawMessage: msg };
+  }
+  return { code: 'unknown', rawMessage: msg };
 }
 
 const CTRL_A = '\x01';
@@ -69,6 +110,17 @@ export class WebSerialTransport implements MicroPythonTransport {
 
     const port = await serial.requestPort();
     await port.open({ baudRate: 115200 });
+
+    // Critical for Raspberry Pi Pico (RP2040 MicroPython USB CDC):
+    // MicroPython's TinyUSB CDC ignores host TX/RX until DTR is asserted.
+    if (typeof port.setSignals === 'function') {
+      try {
+        await port.setSignals({ dataTerminalReady: true, requestToSend: false });
+      } catch {
+        // Some USB-UART bridges ignore setSignals
+      }
+    }
+
     this.port = port;
 
     if (!port.readable || !port.writable) {
@@ -82,13 +134,27 @@ export class WebSerialTransport implements MicroPythonTransport {
     this.reading = true;
     void this.readLoop();
 
+    const info = typeof port.getInfo === 'function' ? port.getInfo() : {};
+    const vidStr = info.usbVendorId ? `VID:0x${info.usbVendorId.toString(16).toUpperCase()}` : 'USB Serial';
+
     this.callbacks.onConsole({
       kind: 'sys',
-      text: 'Web Serial connected at 115200 baud. Sending safe interrupt & motor PWM zero...',
+      text: `Web Serial open (${vidStr}, 115200 baud, DTR=HIGH). Waking MicroPython REPL...`,
     });
 
-    // Safely interrupt any running main.py and zero configured motor outputs
-    await this.emergencyStop(board);
+    // Give RP2040 USB CDC a brief settle moment, then send non-fatal wake/interrupt
+    await new Promise((r) => setTimeout(r, 140));
+    try {
+      await this.writeRaw(`${CTRL_C}${CTRL_C}\r\n`);
+      await new Promise((r) => setTimeout(r, 120));
+      await this.emergencyStop(board);
+    } catch (err) {
+      // Keep the serial link open even if main.py did not answer immediately so the user can inspect or press Force Interrupt
+      this.callbacks.onConsole({
+        kind: 'err',
+        text: `Port opened, but MicroPython REPL did not respond immediately (${err instanceof Error ? err.message : String(err)}). Check Troubleshooting or try E-STOP / Soft-Reset.`,
+      });
+    }
   }
 
   async disconnect(): Promise<void> {
@@ -175,26 +241,26 @@ export class WebSerialTransport implements MicroPythonTransport {
     throw new Error(`MicroPython Raw REPL timeout after ${timeoutMs}ms.`);
   }
 
-  private execRawRepl(code: string, timeoutMs = 4500): Promise<{ stdout: string; stderr: string }> {
+  private execRawRepl(code: string, timeoutMs = 5500): Promise<{ stdout: string; stderr: string }> {
     return this.enqueue(async () => {
       if (!this.writer) throw new Error('Not connected to a serial device.');
       this.rawModeActive = true;
       this.rawBuffer = '';
 
       try {
-        // Interrupt active code & enter Raw REPL
-        await this.writeRaw(`${CTRL_C}${CTRL_C}`);
-        await new Promise((r) => setTimeout(r, 60));
+        // Send triple Ctrl-C to reliably break out of tight MicroPython loops
+        await this.writeRaw(`${CTRL_C}${CTRL_C}${CTRL_C}`);
+        await new Promise((r) => setTimeout(r, 90));
         this.rawBuffer = '';
         await this.writeRaw(CTRL_A);
-        await this.waitForBuffer((b) => b.includes('raw REPL') || b.endsWith('>'), 1500).catch(() => '');
+        await this.waitForBuffer((b) => b.includes('raw REPL') || b.endsWith('>'), 2000).catch(() => '');
 
         // Transmit script in small chunks to prevent UART RX FIFO overrun on RP2040
         this.rawBuffer = '';
-        const chunkSize = 192;
+        const chunkSize = 160;
         for (let i = 0; i < code.length; i += chunkSize) {
           await this.writeRaw(code.slice(i, i + chunkSize));
-          await new Promise((r) => setTimeout(r, 10));
+          await new Promise((r) => setTimeout(r, 12));
         }
         await this.writeRaw(CTRL_D);
 
@@ -214,10 +280,9 @@ export class WebSerialTransport implements MicroPythonTransport {
 
         return { stdout, stderr };
       } finally {
-        // Exit Raw REPL cleanly back to friendly REPL
         try {
           await this.writeRaw(CTRL_B);
-          await new Promise((r) => setTimeout(r, 40));
+          await new Promise((r) => setTimeout(r, 45));
         } catch {
           // Ignore exit errors
         }
@@ -227,7 +292,7 @@ export class WebSerialTransport implements MicroPythonTransport {
     });
   }
 
-  private async execJsonProbe<T>(script: string, timeoutMs = 5000): Promise<T> {
+  private async execJsonProbe<T>(script: string, timeoutMs = 6000): Promise<T> {
     const { stdout, stderr } = await this.execRawRepl(script, timeoutMs);
     if (stderr.trim()) {
       throw new Error(stderr.trim());
@@ -243,7 +308,7 @@ export class WebSerialTransport implements MicroPythonTransport {
 
   async emergencyStop(board: BoardProfile): Promise<void> {
     const script = buildMotorSafeZeroScript(board);
-    await this.execRawRepl(script, 2500);
+    await this.execRawRepl(script, 3000);
     this.callbacks.onConsole({
       kind: 'sys',
       text: 'E-STOP executed: active loop interrupted and PWM outputs zeroed.',
@@ -268,7 +333,7 @@ export class WebSerialTransport implements MicroPythonTransport {
   }
 
   async runSnippet(code: string): Promise<string> {
-    const { stdout, stderr } = await this.execRawRepl(code, 8000);
+    const { stdout, stderr } = await this.execRawRepl(code, 9000);
     if (stdout.trim()) {
       this.callbacks.onConsole({ kind: 'out', text: stdout.trimEnd() });
     }
@@ -285,8 +350,8 @@ export class WebSerialTransport implements MicroPythonTransport {
     for (const b of bytes) binary += String.fromCharCode(b);
     const b64 = btoa(binary);
     const chunks: string[] = [];
-    for (let i = 0; i < b64.length; i += 240) {
-      chunks.push(b64.slice(i, i + 240));
+    for (let i = 0; i < b64.length; i += 220) {
+      chunks.push(b64.slice(i, i + 220));
     }
 
     const lines = [
@@ -305,7 +370,7 @@ export class WebSerialTransport implements MicroPythonTransport {
   }
 
   async readSystemInfo(): Promise<BoardSystemInfo> {
-    return this.execJsonProbe<BoardSystemInfo>(buildSystemInfoProbe(), 4000);
+    return this.execJsonProbe<BoardSystemInfo>(buildSystemInfoProbe(), 4500);
   }
 
   async scanI2C(board: BoardProfile): Promise<ProbedI2CDevice[]> {
@@ -318,7 +383,7 @@ export class WebSerialTransport implements MicroPythonTransport {
         address: number;
         whoAmI?: Record<string, string>;
       }>;
-    }>(buildI2CScanProbe(board), 6000);
+    }>(buildI2CScanProbe(board), 6500);
 
     return res.devices.map((d) => {
       const hexAddress = `0x${d.address.toString(16).toUpperCase().padStart(2, '0')}`;
@@ -342,7 +407,7 @@ export class WebSerialTransport implements MicroPythonTransport {
   async probeI2CRegisters(sda: number, scl: number, address: number): Promise<Record<string, string>> {
     const res = await this.execJsonProbe<{ regs: Record<string, string> }>(
       buildSingleI2CRegProbe(sda, scl, address),
-      4000
+      4500
     );
     return res.regs;
   }
@@ -350,7 +415,7 @@ export class WebSerialTransport implements MicroPythonTransport {
   async inspectFilesystem(): Promise<InspectedFileInfo[]> {
     const res = await this.execJsonProbe<{
       files: Array<{ path: string; size: number; snippet: string }>;
-    }>(buildFilesystemProbe(), 5000);
+    }>(buildFilesystemProbe(), 5500);
 
     return res.files.map((f) => {
       const { imports, pinHints } = parsePythonHints(f.snippet);
@@ -367,38 +432,38 @@ export class WebSerialTransport implements MicroPythonTransport {
   async samplePins(board: BoardProfile): Promise<RawPinSample[]> {
     const res = await this.execJsonProbe<{ samples: RawPinSample[] }>(
       buildPinSampleProbe(board),
-      4000
+      4500
     );
     return res.samples;
   }
 
   async setMotor(_motorId: string, pinA: number, pinB: number, speedPct: number, freq = 1000): Promise<void> {
-    const { stderr } = await this.execRawRepl(buildMotorSetScript(pinA, pinB, speedPct, freq), 3000);
+    const { stderr } = await this.execRawRepl(buildMotorSetScript(pinA, pinB, speedPct, freq), 3500);
     if (stderr.trim()) throw new Error(stderr.trim());
   }
 
   async pulseMotorVerify(_motorId: string, pinA: number, pinB: number, freq = 1000): Promise<void> {
-    const { stderr } = await this.execRawRepl(buildMotorPulseVerifyScript(pinA, pinB, freq), 3500);
+    const { stderr } = await this.execRawRepl(buildMotorPulseVerifyScript(pinA, pinB, freq), 4000);
     if (stderr.trim()) throw new Error(stderr.trim());
   }
 
   async setServo(_servoId: string, pin: number, angle: number): Promise<void> {
-    const { stderr } = await this.execRawRepl(buildServoSetScript(pin, angle), 3000);
+    const { stderr } = await this.execRawRepl(buildServoSetScript(pin, angle), 3500);
     if (stderr.trim()) throw new Error(stderr.trim());
   }
 
   async sweepServoVerify(_servoId: string, pin: number): Promise<void> {
-    const { stderr } = await this.execRawRepl(buildServoSweepVerifyScript(pin), 3500);
+    const { stderr } = await this.execRawRepl(buildServoSweepVerifyScript(pin), 4000);
     if (stderr.trim()) throw new Error(stderr.trim());
   }
 
   async beepBuzzer(pin: number, freq = 1760, ms = 140): Promise<void> {
-    const { stderr } = await this.execRawRepl(buildBuzzerBeepScript(pin, freq, ms), 3000);
+    const { stderr } = await this.execRawRepl(buildBuzzerBeepScript(pin, freq, ms), 3500);
     if (stderr.trim()) throw new Error(stderr.trim());
   }
 
   async setNeoPixel(pin: number, count: number, rgb: [number, number, number]): Promise<void> {
-    const { stderr } = await this.execRawRepl(buildNeoPixelSetScript(pin, count, rgb[0], rgb[1], rgb[2]), 3000);
+    const { stderr } = await this.execRawRepl(buildNeoPixelSetScript(pin, count, rgb[0], rgb[1], rgb[2]), 3500);
     if (stderr.trim()) throw new Error(stderr.trim());
   }
 }

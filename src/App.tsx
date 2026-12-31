@@ -1,13 +1,21 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  Blocks,
   Code2,
   Compass,
   Cpu,
   Layers,
   Radar,
   Workflow,
+  Wrench,
 } from 'lucide-react';
+import {
+  compileBlocksToMicroPython,
+  createWroPresetBlocks,
+  runBlocksInSimulator,
+  type ScratchBlock,
+} from './blocks/blockEngine';
 import {
   adaptScriptToPortsWithByok,
   analyzeWiringPhotoWithByok,
@@ -39,6 +47,7 @@ import { BoardManagerModal } from './components/BoardManagerModal';
 import { BottomBar } from './components/BottomBar';
 import { ByokDrawer } from './components/ByokDrawer';
 import { CodeStage } from './components/CodeStage';
+import { ConnectionTroubleshooterModal } from './components/ConnectionTroubleshooterModal';
 import { EntryGate } from './components/EntryGate';
 import { LegalModal, type LegalModalKind } from './components/LegalModal';
 import { OverviewContent } from './components/OverviewContent';
@@ -46,6 +55,7 @@ import { PortRail } from './components/PortRail';
 import { RealisticPartStage } from './components/RealisticPartStage';
 import { RulesDrawer } from './components/RulesDrawer';
 import { ScanAndAiStage } from './components/ScanAndAiStage';
+import { ScratchBlocksStage } from './components/ScratchBlocksStage';
 import { TopBar } from './components/TopBar';
 import { VirtualBenchStrip } from './components/VirtualBenchStrip';
 import { useI18n } from './i18n';
@@ -66,10 +76,15 @@ import {
   type RawPinSample,
   type SimScenarioId,
 } from './serial/types';
-import { WebSerialTransport } from './serial/webSerialTransport';
+import {
+  classifySerialError,
+  WebSerialTransport,
+  type ClassifiedSerialError,
+} from './serial/webSerialTransport';
 
 type StageTab = 'hardware' | 'scan' | 'code' | 'overview';
 type HardwareViewMode = 'parts' | 'schematic';
+type CodeViewMode = 'blocks' | 'python';
 
 const ENTRY_STORAGE_KEY = 'robobench_entered_v1';
 
@@ -123,9 +138,12 @@ export const App: React.FC = () => {
   // Calm Navigation & Collapsible Drawers (collapsed by default for breathing room)
   const [stageTab, setStageTab] = useState<StageTab>('hardware');
   const [hardwareView, setHardwareView] = useState<HardwareViewMode>('parts');
+  const [codeView, setCodeView] = useState<CodeViewMode>('blocks');
   const [selectedPartId, setSelectedPartId] = useState<string>('M1');
   const [rulesDrawerOpen, setRulesDrawerOpen] = useState<boolean>(false);
   const [consoleOpen, setConsoleOpen] = useState<boolean>(false);
+  const [troubleshooterOpen, setTroubleshooterOpen] = useState<boolean>(false);
+  const [lastSerialError, setLastSerialError] = useState<ClassifiedSerialError | null>(null);
 
   // Connection & Transport
   const [connectionState, setConnectionState] = useState<ConnectionState>('disconnected');
@@ -152,17 +170,26 @@ export const App: React.FC = () => {
   const [isAnalyzingPhoto, setIsAnalyzingPhoto] = useState(false);
   const [photoError, setPhotoError] = useState<string | null>(null);
 
-  // Rules & MicroPython Code Sync
+  // Scratch Blocks, Rules & MicroPython Code Sync
+  const [blocks, setBlocks] = useState<ScratchBlock[]>(() => createWroPresetBlocks());
+  const [codeSource, setCodeSource] = useState<'blocks' | 'rules'>('blocks');
+  const [isRunningBlocks, setIsRunningBlocks] = useState(false);
+  const [activeBlockId, setActiveBlockId] = useState<string | null>(null);
+  const blockAbortRef = useRef<AbortController | null>(null);
+
   const [rules, setRules] = useState<AutomationRule[]>(DEFAULT_WRO_RULES);
   const [detached, setDetached] = useState(false);
   const [manualCode, setManualCode] = useState(() =>
-    generateMicroPythonFromRules(DEFAULT_WRO_RULES, ROBO_PICO_PROFILE)
+    compileBlocksToMicroPython(createWroPresetBlocks(), ROBO_PICO_PROFILE)
   );
   const [isAiBusy, setIsAiBusy] = useState(false);
 
   const generatedCode = useMemo(
-    () => generateMicroPythonFromRules(rules, activeBoard),
-    [rules, activeBoard]
+    () =>
+      codeSource === 'blocks'
+        ? compileBlocksToMicroPython(blocks, activeBoard)
+        : generateMicroPythonFromRules(rules, activeBoard),
+    [codeSource, blocks, rules, activeBoard]
   );
   const activeCode = detached ? manualCode : generatedCode;
 
@@ -199,7 +226,15 @@ export const App: React.FC = () => {
     ]);
   }, []);
 
+  const stopRunningBlocks = useCallback(() => {
+    blockAbortRef.current?.abort();
+    blockAbortRef.current = null;
+    setIsRunningBlocks(false);
+    setActiveBlockId(null);
+  }, []);
+
   const teardownTransport = useCallback(async () => {
+    stopRunningBlocks();
     setSimRulesRunning(false);
     const current = transportRef.current;
     transportRef.current = null;
@@ -208,7 +243,7 @@ export const App: React.FC = () => {
       await current.disconnect();
     }
     setConnectionState('disconnected');
-  }, []);
+  }, [stopRunningBlocks]);
 
   const handleToggleSimulate = useCallback(async () => {
     if (connectionState === 'simulated') {
@@ -249,6 +284,7 @@ export const App: React.FC = () => {
 
   const handleConnectSerial = async () => {
     try {
+      setLastSerialError(null);
       await teardownTransport();
       setConnectionState('connecting');
       const transport = new WebSerialTransport({
@@ -263,10 +299,14 @@ export const App: React.FC = () => {
       setConnectionState('connected');
     } catch (err) {
       setConnectionState('disconnected');
-      appendConsole({
-        kind: 'err',
-        text: err instanceof Error ? err.message : String(err),
-      });
+      const classified = classifySerialError(err);
+      if (classified.code !== 'cancelled') {
+        setLastSerialError(classified);
+        appendConsole({
+          kind: 'err',
+          text: `USB Connect error (${classified.code}): ${classified.rawMessage}`,
+        });
+      }
     }
   };
 
@@ -519,6 +559,7 @@ export const App: React.FC = () => {
   };
 
   const handleEmergencyStop = async () => {
+    stopRunningBlocks();
     setSimRulesRunning(false);
     const tr = transportRef.current;
     if (!tr) return;
@@ -531,6 +572,47 @@ export const App: React.FC = () => {
       }));
     } catch (err) {
       appendConsole({ kind: 'err', text: String(err) });
+    }
+  };
+
+  const handleRunBlocks = async () => {
+    stopRunningBlocks();
+    const tr = transportRef.current;
+    if (!tr) return;
+
+    if (connectionState === 'simulated' && simTransportRef.current) {
+      const controller = new AbortController();
+      blockAbortRef.current = controller;
+      setIsRunningBlocks(true);
+      appendConsole({ kind: 'sys', text: t.blocks.simRunningHint });
+      try {
+        await runBlocksInSimulator(
+          blocks,
+          simTransportRef.current,
+          controller.signal,
+          setActiveBlockId,
+          (msg) => appendConsole({ kind: 'out', text: msg })
+        );
+      } finally {
+        if (blockAbortRef.current === controller) {
+          blockAbortRef.current = null;
+          setIsRunningBlocks(false);
+          setActiveBlockId(null);
+        }
+      }
+      return;
+    }
+
+    // Real Pico over Web Serial: compile blocks and run snippet cleanly
+    const compiled = compileBlocksToMicroPython(blocks, activeBoard);
+    try {
+      setIsRunningBlocks(true);
+      await tr.runSnippet(compiled);
+      appendConsole({ kind: 'sys', text: t.programming.runSuccess });
+    } catch (err) {
+      appendConsole({ kind: 'err', text: String(err) });
+    } finally {
+      setIsRunningBlocks(false);
     }
   };
 
@@ -734,6 +816,7 @@ export const App: React.FC = () => {
         onEmergencyStop={handleEmergencyStop}
         onSoftReset={handleSoftReset}
         onOpenOverviewGate={() => setEnteredWorkbench(false)}
+        onOpenTroubleshooter={() => setTroubleshooterOpen(true)}
         onOpenByok={() => setByokOpen(true)}
         hasByokKey={hasByokReady}
       />
@@ -749,9 +832,40 @@ export const App: React.FC = () => {
                 : t.connection.webSerialUnsupported}
             </span>
           </div>
-          <button className="btn btn-sm btn-primary" onClick={handleToggleSimulate}>
-            {t.connection.simulate}
-          </button>
+          <div className="flex-row" style={{ gap: 6 }}>
+            <button className="btn btn-sm" onClick={() => setTroubleshooterOpen(true)}>
+              <Wrench size={12} />
+              <span>{t.app.troubleshootLink}</span>
+            </button>
+            <button className="btn btn-sm btn-primary" onClick={handleToggleSimulate}>
+              {t.connection.simulate}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Actionable Pico USB Connection Error Strip */}
+      {lastSerialError && connectionState === 'disconnected' && (
+        <div className="banner-strip warn">
+          <div className="flex-row">
+            <AlertTriangle size={14} />
+            <span>
+              {lastSerialError.code === 'port_busy'
+                ? t.troubleshoot.errPortBusy
+                : lastSerialError.code === 'repl_timeout'
+                  ? t.troubleshoot.errTimeout
+                  : t.troubleshoot.errUnknown}
+            </span>
+          </div>
+          <div className="flex-row" style={{ gap: 6 }}>
+            <button className="btn btn-sm btn-primary" onClick={() => setTroubleshooterOpen(true)}>
+              <Wrench size={12} />
+              <span>{t.app.troubleshootLink}</span>
+            </button>
+            <button className="btn btn-sm btn-ghost" onClick={() => setLastSerialError(null)}>
+              ✕
+            </button>
+          </div>
         </div>
       )}
 
@@ -843,6 +957,27 @@ export const App: React.FC = () => {
                 </button>
               </div>
             )}
+
+            {stageTab === 'code' && (
+              <div className="seg-toggle seg-toggle-sm" role="group" aria-label="Code View">
+                <button
+                  type="button"
+                  className={codeView === 'blocks' ? 'active' : ''}
+                  onClick={() => setCodeView('blocks')}
+                >
+                  <Blocks size={11} />
+                  <span>{t.app.viewBlocks}</span>
+                </button>
+                <button
+                  type="button"
+                  className={codeView === 'python' ? 'active' : ''}
+                  onClick={() => setCodeView('python')}
+                >
+                  <Code2 size={11} />
+                  <span>{t.app.viewPython}</span>
+                </button>
+              </div>
+            )}
           </div>
 
           {/* Stage 1: Hardware (Parts | Schematic) */}
@@ -861,7 +996,16 @@ export const App: React.FC = () => {
                 </div>
 
                 {!isActive && (
-                  <div className="notice-box">{t.hardware.noActiveConnection}</div>
+                  <div className="notice-box flex-between">
+                    <span>{t.hardware.noActiveConnection}</span>
+                    <button
+                      className="btn btn-sm btn-ghost"
+                      onClick={() => setTroubleshooterOpen(true)}
+                    >
+                      <Wrench size={12} />
+                      <span>{t.app.troubleshootLink}</span>
+                    </button>
+                  </div>
                 )}
 
                 {hardwareView === 'parts' ? (
@@ -929,21 +1073,36 @@ export const App: React.FC = () => {
             />
           )}
 
-          {/* Stage 3: MicroPython Code */}
-          {stageTab === 'code' && (
-            <CodeStage
-              isActive={isActive}
-              code={activeCode}
-              detached={detached}
-              onChangeCode={setManualCode}
-              onToggleDetached={handleToggleDetached}
-              onRunSnippet={handleRunSnippet}
-              onUploadMain={handleUploadMain}
-              onAdaptScriptWithAi={handleAdaptScriptWithAi}
-              isAiBusy={isAiBusy}
-              hasByokKey={hasByokReady}
-            />
-          )}
+          {/* Stage 3: Scratch Blocks & MicroPython Code */}
+          {stageTab === 'code' &&
+            (codeView === 'blocks' ? (
+              <ScratchBlocksStage
+                blocks={blocks}
+                onChangeBlocks={(next) => {
+                  setBlocks(next);
+                  setCodeSource('blocks');
+                }}
+                isActive={isActive}
+                isRunningBlocks={isRunningBlocks}
+                activeBlockId={activeBlockId}
+                onRunBlocks={handleRunBlocks}
+                onStopBlocks={stopRunningBlocks}
+                onUploadMain={handleUploadMain}
+              />
+            ) : (
+              <CodeStage
+                isActive={isActive}
+                code={activeCode}
+                detached={detached}
+                onChangeCode={setManualCode}
+                onToggleDetached={handleToggleDetached}
+                onRunSnippet={handleRunSnippet}
+                onUploadMain={handleUploadMain}
+                onAdaptScriptWithAi={handleAdaptScriptWithAi}
+                isAiBusy={isAiBusy}
+                hasByokKey={hasByokReady}
+              />
+            ))}
 
           {/* Stage 4: Calm Overview */}
           {stageTab === 'overview' && (
@@ -964,8 +1123,14 @@ export const App: React.FC = () => {
           open={rulesDrawerOpen}
           isActive={isActive}
           rules={rules}
-          onChangeRules={setRules}
-          onResetPresetRules={() => setRules(DEFAULT_WRO_RULES)}
+          onChangeRules={(next) => {
+            setRules(next);
+            setCodeSource('rules');
+          }}
+          onResetPresetRules={() => {
+            setRules(DEFAULT_WRO_RULES);
+            setCodeSource('rules');
+          }}
           onUploadMain={handleUploadMain}
           onClose={() => setRulesDrawerOpen(false)}
         />
@@ -1001,6 +1166,15 @@ export const App: React.FC = () => {
       />
 
       <LegalModal kind={legalModal} onClose={() => setLegalModal(null)} />
+
+      <ConnectionTroubleshooterModal
+        open={troubleshooterOpen}
+        lastError={lastSerialError}
+        webSerialAllowed={webSerialAllowed}
+        onRetryConnect={handleConnectSerial}
+        onStartSimulate={() => void handleToggleSimulate()}
+        onClose={() => setTroubleshooterOpen(false)}
+      />
     </div>
   );
 };

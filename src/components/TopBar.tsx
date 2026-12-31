@@ -14,6 +14,7 @@ import {
   RotateCcw,
   SlidersHorizontal,
   Unplug,
+  Wrench,
 } from 'lucide-react';
 import type { BoardProfile } from '../boards/types';
 import { APP_CONFIG } from '../config/constants';
@@ -38,6 +39,7 @@ interface TopBarProps {
   onEmergencyStop: () => void;
   onSoftReset: () => void;
   onOpenOverviewGate: () => void;
+  onOpenTroubleshooter: () => void;
   onOpenByok: () => void;
   hasByokKey: boolean;
 }
@@ -60,6 +62,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   onEmergencyStop,
   onSoftReset,
   onOpenOverviewGate,
+  onOpenTroubleshooter,
   onOpenByok,
   hasByokKey,
 }) => {
@@ -259,6 +262,17 @@ export const TopBar: React.FC<TopBarProps> = ({
                 <span>{t.connection.inspectFiles}</span>
               </button>
               <div className="menu-sep" />
+              <button
+                className="menu-item"
+                role="menuitem"
+                onClick={() => {
+                  setMenuOpen(false);
+                  onOpenTroubleshooter();
+                }}
+              >
+                <Wrench size={13} />
+                <span>{t.app.troubleshootLink}</span>
+              </button>
               <button
                 className="menu-item"
                 role="menuitem"
