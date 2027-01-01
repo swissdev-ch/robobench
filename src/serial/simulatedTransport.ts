@@ -236,6 +236,22 @@ export class SimulatedPicoTransport implements MicroPythonTransport {
     });
   }
 
+  async readFile(path: string): Promise<string> {
+    await new Promise((r) => setTimeout(r, 80));
+    const content = this.virtualFiles.get(path);
+    if (content === undefined) throw new Error(`File not found: ${path}`);
+    return content;
+  }
+
+  async deleteFile(path: string): Promise<void> {
+    await new Promise((r) => setTimeout(r, 80));
+    this.virtualFiles.delete(path);
+    this.callbacks.onConsole({
+      kind: 'sys',
+      text: `[SIM] Deleted ${path} from virtual flash.`,
+    });
+  }
+
   async readSystemInfo(): Promise<BoardSystemInfo> {
     await new Promise((r) => setTimeout(r, 90));
     if (this.scenario === 'robo-pico-wro') {

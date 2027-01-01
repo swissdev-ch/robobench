@@ -300,6 +300,14 @@ export class ArduinoBridgeTransport implements MicroPythonTransport {
     );
   }
 
+  async readFile(): Promise<string> {
+    throw new Error('Arduino boards do not expose a MicroPython filesystem over serial.');
+  }
+
+  async deleteFile(): Promise<void> {
+    throw new Error('Arduino boards do not expose a MicroPython filesystem over serial.');
+  }
+
   async pingRepl(): Promise<{ ok: boolean; latencyMs: number }> {
     const t0 = performance.now();
     const res = await this.sendBridgeCmd<{ pong?: boolean }>('PING');

@@ -64,6 +64,8 @@ export interface MicroPythonTransport {
   sendReplCommand(line: string): Promise<void>;
   runSnippet(code: string): Promise<string>;
   uploadFile(path: string, content: string): Promise<void>;
+  readFile(path: string): Promise<string>;
+  deleteFile(path: string): Promise<void>;
   readSystemInfo(): Promise<BoardSystemInfo>;
   pingRepl(): Promise<{ ok: boolean; latencyMs: number }>;
   readLiveSensors(cfg: LiveSensorProbeConfig): Promise<LiveSensorReadout>;
