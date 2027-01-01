@@ -1,43 +1,38 @@
-Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International (CC BY-NC-SA 4.0)
+GNU AFFERO GENERAL PUBLIC LICENSE
+Version 3, 19 November 2007
 
-Copyright (c) 2026 SwissDev (swissdev.ch@gmail.com)
+Copyright (C) 2026 SwissDev (swissdev.ch@gmail.com)
 Repository: https://github.com/swissdev-ch/robobench
 
-=======================================================================
-Human-Readable Summary (Not a substitute for the full legal code)
-=======================================================================
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU Affero General Public License as published
+by the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
 
-You are free to:
-- Share — copy and redistribute the material in any medium or format
-  for personal, educational, and non-commercial purposes.
-- Adapt — remix, transform, and build upon the material for personal,
-  educational, and non-commercial purposes.
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU Affero General Public License for more details.
 
-Under the following terms:
-- Attribution (BY) — You must give appropriate credit to SwissDev
-  (swissdev.ch@gmail.com / https://github.com/swissdev-ch/robobench),
-  provide a link to the license, and indicate if changes were made.
-  You may do so in any reasonable manner, but not in any way that
-  suggests the licensor endorses you or your use.
-- NonCommercial (NC) — You may NOT use this software or any derivative
-  work for commercial purposes (commercial sales, paid SaaS hosting,
-  commercial product bundling, or monetary compensation).
-- ShareAlike (SA) — If you remix, transform, or build upon the
-  material, you must distribute your contributions under the same
-  CC BY-NC-SA 4.0 license so the software remains open.
-- No additional restrictions — You may not apply legal terms or
-  technological measures that legally restrict others from doing
-  anything the license permits.
+You should have received a copy of the GNU Affero General Public License
+along with this program.  If not, see <https://www.gnu.org/licenses/agpl-3.0.html>.
 
 =======================================================================
-Full Legal Code
+Key Terms Summary (Not a substitute for the full legal text)
 =======================================================================
 
-This work is licensed under the Creative Commons Attribution-
-NonCommercial-ShareAlike 4.0 International License.
+- Copyleft & Network Use (AGPLv3 Section 13):
+  If you modify RoboBench and make it available to users over a network
+  (e.g. hosting a modified web app), you MUST offer those users access
+  to the complete corresponding source code under GNU AGPLv3.
+- Attribution & License Preservation:
+  Keep the copyright notice, license text, and state significant changes.
+- No Warranty ("AS IS"):
+  Provided without warranty of any kind. You are solely responsible for
+  hardware safety and any optional third-party BYOK AI API usage/costs.
 
-The complete legal code is available at:
-https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode.txt
+Full official license text:
+https://www.gnu.org/licenses/agpl-3.0.txt
 
-For licensing inquiries or commercial permission requests, contact:
+For alternative licensing inquiries, contact:
 SwissDev — swissdev.ch@gmail.com

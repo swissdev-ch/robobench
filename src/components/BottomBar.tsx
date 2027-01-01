@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ChevronDown, ChevronUp, Send, Terminal } from 'lucide-react';
+import { Bug, ChevronDown, ChevronUp, Send, Terminal } from 'lucide-react';
+import { APP_CONFIG } from '../config/constants';
 import { useI18n } from '../i18n';
 import type { ConsoleEntry } from '../serial/types';
 import type { LegalModalKind } from './LegalModal';
@@ -123,8 +124,17 @@ export const BottomBar: React.FC<BottomBarProps> = ({
           </span>
         </button>
 
-        {/* Minimal footer: Privacy + Imprint & License only (no email, no duplicate GitHub link) */}
+        {/* Minimal footer: Report Bug + Privacy + Imprint & License (no email, no duplicate Star on GitHub) */}
         <div className="footer-links">
+          <a
+            className="footer-link"
+            href={`${APP_CONFIG.repoUrl}/issues/new/choose`}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <Bug size={11} />
+            <span>{t.legal.reportBugLink}</span>
+          </a>
           <button type="button" className="footer-link" onClick={() => onOpenLegal('privacy')}>
             {t.legal.privacyLink}
           </button>

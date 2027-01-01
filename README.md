@@ -9,7 +9,7 @@ Built as a flat, high-contrast engineering instrument — zero tracking, local-f
 - **Live App:** [https://robobench.web.app](https://robobench.web.app)
 - **Repository:** [github.com/swissdev-ch/robobench](https://github.com/swissdev-ch/robobench)
 - **Maintainer:** SwissDev (`swissdev.ch@gmail.com`)
-- **License:** [CC BY-NC-SA 4.0](LICENSE) (Personal / Educational / Non-Commercial Open Source with Attribution & ShareAlike)
+- **License:** [GNU AGPLv3](LICENSE) (Copyleft Open Source — modified hosted versions must also publish their source code under AGPLv3)
 - **Built with:** Developed with the assistance of **Google Antigravity**
 
 ---
