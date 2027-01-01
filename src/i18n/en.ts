@@ -226,11 +226,19 @@ export const en = {
   photo: {
     stage2Title: 'Wiring Photo Draft (BYOK)',
     stage2Desc:
-      'Upload a photo of your wiring to draft pin assignments with your own AI key. Every suggestion stays unverified until tested.',
-    uploadLabel: 'Wiring photo (JPG, PNG, WebP)',
+      'Upload one or more photos of your robot and wiring (e.g. overview + close-ups) to draft pin assignments with your own AI key. Every suggestion stays unverified until tested.',
+    uploadLabel: 'Wiring photos (JPG, PNG, WebP)',
+    uploadDropTitle: 'Choose photos or drag & drop here',
+    uploadDropHint:
+      'Upload multiple angles (e.g. overview, board pinout, sensor close-ups) · JPG, PNG, WebP · paste with Ctrl+V',
+    uploadSelectBtn: 'Select Photos',
+    uploadAddMoreBtn: 'Add More Photos',
+    uploadClearAllBtn: 'Clear All',
+    uploadCountLabel: 'photos',
     boardContextLabel: 'Optional notes (board model, power, suspected sensors)',
-    boardContextPlaceholder: 'e.g. Custom RP2040 board with I2C sensor on GP4/GP5 and servo on GP15...',
-    analyzeBtn: 'Analyze Photo',
+    boardContextPlaceholder:
+      'e.g. Small Arduino Uno robot with L298N motor driver, ultrasonic sensor on D2/D3, or RP2040 with I2C on GP4/GP5...',
+    analyzeBtn: 'Analyze Photos',
     analyzing: 'Analyzing...',
     loadDemoDraft: 'Load Demo Draft',
     noKeyHint:

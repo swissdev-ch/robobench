@@ -1,7 +1,7 @@
 {
   "name": "robobench",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Browser-based Hardware Test & MicroPython Workbench for Cytron Robo Pico, Raspberry Pi Pico, and extensible MicroPython boards",
   "type": "module",
   "scripts": {

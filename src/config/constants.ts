@@ -1,6 +1,6 @@
 export const APP_CONFIG = {
   appName: 'RoboBench',
-  version: '0.1.0',
+  version: '1.0.0',
   repoOwner: 'swissdev-ch',
   repoName: 'robobench',
   repoUrl: 'https://github.com/swissdev-ch/robobench',

@@ -164,6 +164,7 @@ export class ArduinoBridgeTransport implements MicroPythonTransport {
   private reading = false;
   private lineBuffer = '';
   private pendingResolve: ((json: string) => void) | null = null;
+  private opChain: Promise<unknown> = Promise.resolve();
   private callbacks: TransportCallbacks;
 
   constructor(callbacks: TransportCallbacks) {
@@ -241,33 +242,41 @@ export class ArduinoBridgeTransport implements MicroPythonTransport {
     }
   }
 
-  private async sendBridgeCmd<T>(cmd: string, timeoutMs = 2500): Promise<T> {
-    if (!this.writer) throw new Error('Arduino serial port not connected.');
-    return new Promise<T>((resolve, reject) => {
-      const timer = window.setTimeout(() => {
-        this.pendingResolve = null;
-        reject(
-          new Error(
-            'No RoboBench_Bridge.ino response. Flash RoboBench_Bridge.ino (from Help) for live Arduino pin control, or use the Serial Monitor directly.'
-          )
-        );
-      }, timeoutMs);
-
-      this.pendingResolve = (jsonStr) => {
-        window.clearTimeout(timer);
-        try {
-          resolve(JSON.parse(jsonStr) as T);
-        } catch {
-          reject(new Error(`Malformed Arduino bridge JSON: ${jsonStr}`));
+  private sendBridgeCmd<T>(cmd: string, timeoutMs = 2500): Promise<T> {
+    const run = () =>
+      new Promise<T>((resolve, reject) => {
+        if (!this.writer) {
+          reject(new Error('Arduino serial port not connected.'));
+          return;
         }
-      };
+        const timer = window.setTimeout(() => {
+          this.pendingResolve = null;
+          reject(
+            new Error(
+              'No RoboBench_Bridge.ino response. Flash RoboBench_Bridge.ino (from Help) for live Arduino pin control, or use the Serial Monitor directly.'
+            )
+          );
+        }, timeoutMs);
 
-      void this.writer!.write(this.encoder.encode(`${cmd}\n`)).catch((err) => {
-        window.clearTimeout(timer);
-        this.pendingResolve = null;
-        reject(err);
+        this.pendingResolve = (jsonStr) => {
+          window.clearTimeout(timer);
+          try {
+            resolve(JSON.parse(jsonStr) as T);
+          } catch {
+            reject(new Error(`Malformed Arduino bridge JSON: ${jsonStr}`));
+          }
+        };
+
+        void this.writer.write(this.encoder.encode(`${cmd}\n`)).catch((err) => {
+          window.clearTimeout(timer);
+          this.pendingResolve = null;
+          reject(err);
+        });
       });
-    });
+
+    const next = this.opChain.then(run, run);
+    this.opChain = next.catch(() => undefined);
+    return next;
   }
 
   async emergencyStop(): Promise<void> {

@@ -1,82 +1,75 @@
-# RoboBench
+<div align="center">
+  <img src="public/favicon.svg" alt="RoboBench Logo" width="76" height="76" />
+  <h1>RoboBench</h1>
+  <p><strong>Browser-based Hardware Test, MicroPython &amp; Arduino Workbench</strong></p>
+  <p>
+    <a href="https://robobench.web.app"><strong>Live Web App</strong></a> ·
+    <a href="https://github.com/swissdev-ch/robobench/issues">Report a Bug</a> ·
+    <a href="LICENSE">GNU AGPLv3 License</a>
+  </p>
+</div>
 
-**Browser-based Hardware Test & MicroPython Workbench** for the **Cytron Robo Pico**, **Raspberry Pi Pico**, and any extensible MicroPython/Serial board.
+---
 
-> **Live Web App:** **[https://robobench.web.app](https://robobench.web.app)**
+Flat, high-contrast engineering workbench in the browser — zero tracking, local-first USB Web Serial communication, bilingual **German (`DE`) / English (`EN`)** UI, and an open 3-stage hardware discovery workflow.
 
-Built as a flat, high-contrast engineering instrument — zero tracking, local-first USB Web Serial communication, bilingual **German (`DE`) / English (`EN`)** UI, and an open 3-stage hardware discovery workflow.
-
-- **Live App:** [https://robobench.web.app](https://robobench.web.app)
-- **Repository:** [github.com/swissdev-ch/robobench](https://github.com/swissdev-ch/robobench)
-- **Maintainer:** SwissDev (`swissdev.ch@gmail.com`)
-- **License:** [GNU AGPLv3](LICENSE) (Copyleft Open Source — modified hosted versions must also publish their source code under AGPLv3)
-- **Built with:** Developed with the assistance of **Google Antigravity**
+**Supported boards:** Cytron Robo Pico, Raspberry Pi Pico (RP2040), ESP32 / ESP32-S3, ESP8266, Arduino (Uno / Nano), and custom `BoardProfile` definitions.
 
 ---
 
 ## Core Architecture
 
 ### 1. Open `BoardProfile` System (`src/boards/`)
-- **`Cytron Robo Pico`** (`roboPicoProfile.ts`): Default reference preset with `M1` (`GP8`/`GP9`), `M2` (`GP10`/`GP11`), Servos `S1`–`S4` (`GP12`–`GP15`), NeoPixel (`GP18`), Buttons (`GP20`/`GP21`), Buzzer (`GP22`), Grove 1–7, Maker Port, SoftI2C support, and shared-pin (`GP26`) conflict warnings.
-- **`Generic MicroPython / RP2040`** (`genericPicoProfile.ts`): Auto-populated at runtime from `os.uname()` and `sys.implementation`.
+- **Built-in profiles**: `Cytron Robo Pico` (reference preset with `M1`/`M2`, `S1`–`S4`, NeoPixel, buttons, buzzer, Grove 1–7, SoftI2C, and shared-pin `GP26` warnings), `Generic MicroPython / RP2040` (auto-populated from `os.uname()`), ESP32/ESP8266, and Arduino profiles.
 - **Custom Boards** (`boardStore.ts`): Create, duplicate, edit, import/export JSON, and persist custom motor, servo, I2C, and ADC pinouts locally in the browser.
 
 ### 2. Three-Stage Hardware Detection (`src/probes/`)
 Passive sensors and actuators (DC motors, servos, HC-SR04 ultrasonic, analog line sensors) cannot self-identify over GPIOs. RoboBench combines three stages:
-1. **Stage 1 — Isolated USB / MicroPython Auto-Scan**: Uses Raw REPL (`Ctrl-C` -> motor-safe PWM zero -> `Ctrl-A` / `Ctrl-D`) with sentinel-framed JSON (`__RB_BEGIN__`…`__RB_END__`) so probe traffic never pollutes user console output:
-   - I2C & SoftI2C bus scan + `WHO_AM_I` signature lookup (known chips + `"Unknown I2C device @ 0x.."` safe register probing)
-   - Filesystem & import inspection (`boot.py`, `main.py`, `config.py`, `lib/`)
-   - Live GPIO / ADC baseline vs. delta activity scanner
-2. **Stage 2 — Wiring Photo & BYOK AI Open-World Fallback**: Upload a photo of any board/shield/breakout to produce an editable draft mapping. Every AI guess starts strictly tagged **`UNVERIFIED`**. Includes a zero-key **Demo Draft** for testing in Simulated Mode.
-3. **Stage 3 — 1-Click Live Verification**: Safely pulse motors (`320ms`), sweep servos, beep buzzer, toggle NeoPixel, or watch live sensor deltas to confirm or reject each port mapping.
+1. **Stage 1 — Isolated USB / MicroPython Auto-Scan**: Raw REPL probes (`__RB_BEGIN__`…`__RB_END__`) scan I2C/SoftI2C buses + `WHO_AM_I` registers, inspect onboard files (`boot.py`, `main.py`, `config.py`, `lib/`), and capture GPIO/ADC baseline-vs-delta activity without polluting the console.
+2. **Stage 2 — Multi-Photo Wiring Draft (Optional BYOK AI)**: Upload up to **6 photos** (drag & drop, file picker, or `Ctrl+V`) from multiple angles to cross-reference wiring and generate an editable draft mapping. Every AI guess starts strictly tagged **`UNVERIFIED`**. Includes a zero-key **Demo Draft** for testing.
+3. **Stage 3 — 1-Click Live Verification**: Pulse motors, sweep servos, beep the buzzer, toggle NeoPixel, or read live sensor values to confirm or reject each port mapping.
 
-### 3. Rules Mode, MicroPython IDE & Simulated Pico Mode
-- **Rules Mode**: Visual `IF … THEN … ELSE …` builder that syncs cleanly into standalone MicroPython `main.py` (with an explicit **Detach & Edit Manually** lock so hand edits are never overwritten).
-- **Simulated Pico Mode**: Multi-scenario virtual bench (`Cytron Robo Pico Sensor Kit` + `Generic RP2040`) with interactive virtual sensors and a live simulated rule execution loop so every UI flow works without hardware.
+### 3. Blocks, Rules, Code & Simulated Mode
+- **Visual Blocks & Rules Mode**: Build programs visually with Scratch-style blocks or `IF … THEN … ELSE …` rules that compile cleanly to MicroPython (`main.py`) or Arduino C++ (`.ino`), with an explicit manual-edit lock so hand edits are never overwritten.
+- **Simulated Mode**: Virtual testbench with interactive sensors and a live execution loop so every UI flow works without physical hardware.
 
 ---
 
-## Web Serial API Requirements
+## Browser Requirements (Web Serial API)
 
-- **Live Hosted App:** Open **[https://robobench.web.app](https://robobench.web.app)** directly in **Google Chrome**, **Microsoft Edge**, **Opera**, or **Brave** (HTTPS is enabled by default for Web Serial access).
-- **Unsupported Browsers:** RoboBench automatically detects unsupported browsers or insecure contexts and offers **Simulated Mode** so all UI, scanning, rule generation, and verification flows remain usable.
+- Open **[robobench.web.app](https://robobench.web.app)** in **Google Chrome**, **Microsoft Edge**, **Opera**, or **Brave** (HTTPS is required for Web Serial).
+- Unsupported browsers or insecure contexts automatically fall back to **Simulated Mode**.
 
 ---
 
-## Local Development & Firebase Hosting Deployment
+## Local Development
 
 ```bash
 npm install
 npm run dev
 ```
 
-Build, typecheck, and deploy updates to Firebase Hosting (project ID `robobench` configured in [`.firebaserc`](.firebaserc)):
+Typecheck and build for production:
 
 ```bash
 npm run typecheck
 npm run build
-npx -y firebase-tools@latest deploy --only hosting
 ```
 
-Security headers (`Permissions-Policy: serial=(self)`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff`) are preconfigured in [`firebase.json`](firebase.json).
+The production build outputs static files to `dist/` and can be hosted on any HTTPS static host. If you self-host on Firebase Hosting, [`firebase.json`](firebase.json) already includes security headers (`Permissions-Policy: serial=(self)`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff`, and CSP).
 
 ---
 
 ## Privacy & BYOK AI Security (Swiss FADP / GDPR)
 
-- **Zero Tracking:** No analytics scripts, no third-party tracking cookies, no telemetry sent to SwissDev.
-- **BYOK AI (Optional):** Built-in provider presets for **Google AI Studio (Gemini 2.5 Flash direct CORS)**, **OpenRouter**, **Local Ollama (`localhost:11434`)**, and **Custom OpenAI-compatible endpoints**.
-- **Key Storage:** API keys default to `sessionStorage` (cleared automatically when closing the browser tab). Optional `localStorage` persistence is gated behind an explicit security warning. Always use a key with strict quota/budget limits.
-- **Contact:** `swissdev.ch@gmail.com`
+- **Zero Tracking**: No analytics scripts, no tracking cookies, and no telemetry.
+- **Optional BYOK AI**: Presets for **Google AI Studio (Gemini)**, **OpenRouter**, **Local Ollama (`localhost:11434`)**, and custom OpenAI-compatible endpoints.
+- **Local Key Storage**: API keys stay in your browser (`sessionStorage` by default, cleared when closing the tab). Always use a key with strict quota/budget limits.
 
 ---
 
-## Acknowledgments
+## License & Contact
 
-This project was created and iterated with **Google Antigravity** (AI-assisted engineering).
-
-## Future Roadmap
-
-- Community-contributed `BoardProfile` JSON library (Maker Pi RP2040, ESP32-S3, Pico 2 W)
-- Optional Firebase Cloud Functions proxy for CORS-restricted AI providers
-- Optional Tauri / Electron desktop wrapper for native `mpremote`, `esptool`, and local Ollama integration
+- **License:** [GNU AGPLv3](LICENSE) — modified hosted or redistributed versions must also publish their source code under AGPLv3.
+- **Maintainer:** SwissDev (`swissdev.ch@gmail.com`)
+- **Acknowledgments:** Developed with the assistance of **Google Antigravity**.

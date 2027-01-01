@@ -228,11 +228,19 @@ export const de: TranslationDict = {
   photo: {
     stage2Title: 'Verdrahtungsfoto-Entwurf (BYOK)',
     stage2Desc:
-      'Lade ein Foto deiner Verkabelung hoch, um mit eigenem API-Key einen Pin-Entwurf zu erstellen. Jeder Vorschlag bleibt ungeprüft bis zum Live-Test.',
-    uploadLabel: 'Verdrahtungsfoto (JPG, PNG, WebP)',
+      'Lade ein oder mehrere Fotos deines Roboters und der Verkabelung hoch (z. B. Übersicht + Nahaufnahmen), um mit eigenem API-Key einen Pin-Entwurf zu erstellen. Jeder Vorschlag bleibt ungeprüft bis zum Live-Test.',
+    uploadLabel: 'Verdrahtungsfotos (JPG, PNG, WebP)',
+    uploadDropTitle: 'Fotos auswählen oder hierher ziehen',
+    uploadDropHint:
+      'Mehrere Perspektiven möglich (z. B. Übersicht, Board-Pins, Sensor-Nahaufnahmen) · JPG, PNG, WebP · Einfügen mit Strg+V',
+    uploadSelectBtn: 'Fotos auswählen',
+    uploadAddMoreBtn: 'Weitere Fotos hinzufügen',
+    uploadClearAllBtn: 'Alle entfernen',
+    uploadCountLabel: 'Fotos',
     boardContextLabel: 'Optionale Hinweise (Board-Modell, Stromversorgung, vermutete Module)',
-    boardContextPlaceholder: 'z. B. Eigenes RP2040-Board mit I2C-Sensor an GP4/GP5 und Servo an GP15...',
-    analyzeBtn: 'Foto analysieren',
+    boardContextPlaceholder:
+      'z. B. Kleiner Arduino-Roboter mit L298N-Motortreiber und Ultraschall an D2/D3, oder RP2040 mit I2C an GP4/GP5...',
+    analyzeBtn: 'Fotos analysieren',
     analyzing: 'Analysiere...',
     loadDemoDraft: 'Demo-Entwurf laden',
     noKeyHint:

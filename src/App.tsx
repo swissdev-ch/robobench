@@ -980,7 +980,7 @@ export const App: React.FC = () => {
   };
 
   // Stage 2 Photo / BYOK
-  const handleAnalyzePhoto = async (imageDataUrl: string, notes: string) => {
+  const handleAnalyzePhoto = async (imageDataUrls: string[], notes: string) => {
     setPhotoError(null);
     setLastAiError(null);
     setIsAnalyzingPhoto(true);
@@ -999,14 +999,17 @@ export const App: React.FC = () => {
 
       const draft = await analyzeWiringPhotoWithByok(
         byokSettings,
-        imageDataUrl,
+        imageDataUrls,
         activeBoard,
         notes,
         locale,
         scanHints || undefined
       );
       setWiringDraft(draft);
-      appendConsole({ kind: 'sys', text: `BYOK draft received: ${draft.boardGuess}.` });
+      appendConsole({
+        kind: 'sys',
+        text: `BYOK draft received (${imageDataUrls.length} photo${imageDataUrls.length === 1 ? '' : 's'}): ${draft.boardGuess}.`,
+      });
       notify(locale === 'de' ? 'Entwurf erstellt' : 'Wiring draft ready', 'ok');
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -1736,6 +1739,7 @@ export const App: React.FC = () => {
           {stageTab === 'scan' && (
             <Suspense fallback={null}>
             <ScanAndAiStage
+              runtime={activeRuntime}
               isActive={isActive}
               isScanning={isScanning}
               scanError={scanError}

@@ -1,15 +1,21 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Activity,
   Camera,
   Check,
+  Download,
   FileCode2,
   FolderOpen,
+  ImagePlus,
   Loader2,
+  Plus,
   Radar,
   Sparkles,
   Trash2,
+  Upload,
+  X,
 } from 'lucide-react';
+import { ARDUINO_BRIDGE_INO_SKETCH } from '../serial/arduinoBridgeTransport';
 import type {
   BoardSystemInfo,
   DraftPinAssignment,
@@ -23,6 +29,7 @@ import { useI18n } from '../i18n';
 import { ErrorNotice } from './ErrorNotice';
 
 interface ScanAndAiStageProps {
+  runtime?: 'micropython' | 'arduino';
   isActive: boolean;
   isScanning: boolean;
   scanError: string | null;
@@ -45,7 +52,7 @@ interface ScanAndAiStageProps {
   photoError: string | null;
   onDismissPhotoError: () => void;
   wiringDraft: WiringDraftMapping | null;
-  onAnalyzePhoto: (imageDataUrl: string, notes: string) => void;
+  onAnalyzePhoto: (imageDataUrls: string[], notes: string) => void;
   onLoadDemoDraft: () => void;
   onUpdateDraftAssignment: (id: string, patch: Partial<DraftPinAssignment>) => void;
   onApplyDraftToPanel: () => void;
@@ -53,7 +60,16 @@ interface ScanAndAiStageProps {
   onOpenByok: () => void;
 }
 
+interface UploadedPhoto {
+  id: string;
+  dataUrl: string;
+  name: string;
+}
+
+const MAX_WIRING_PHOTOS = 6;
+
 export const ScanAndAiStage: React.FC<ScanAndAiStageProps> = ({
+  runtime = 'micropython',
   isActive,
   isScanning,
   scanError,
@@ -85,9 +101,11 @@ export const ScanAndAiStage: React.FC<ScanAndAiStageProps> = ({
   const { locale, t } = useI18n();
   const isDe = locale === 'de';
   const [subMode, setSubMode] = useState<'stage1' | 'stage2'>('stage1');
-  const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+  const [photos, setPhotos] = useState<UploadedPhoto[]>([]);
+  const [isDragging, setIsDragging] = useState(false);
   const [photoNotes, setPhotoNotes] = useState('');
   const [followUpAnswers, setFollowUpAnswers] = useState<Record<string, string>>({});
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const renderStatus = (state: VerificationState) => {
     const label =
@@ -104,17 +122,85 @@ export const ScanAndAiStage: React.FC<ScanAndAiStageProps> = ({
     );
   };
 
-  const handlePhotoFile = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setPhotoPreview(reader.result);
+  const addImageFiles = useCallback((fileList: FileList | File[]) => {
+    const files = Array.from(fileList).filter((f) => f.type.startsWith('image/'));
+    if (files.length === 0) return;
+
+    files.forEach((file) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === 'string') {
+          const dataUrl = reader.result;
+          setPhotos((prev) => {
+            if (prev.length >= MAX_WIRING_PHOTOS) return prev;
+            return [
+              ...prev,
+              {
+                id: `photo-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+                dataUrl,
+                name: file.name || `photo-${prev.length + 1}.jpg`,
+              },
+            ];
+          });
+        }
+      };
+      reader.readAsDataURL(file);
+    });
+  }, []);
+
+  const handlePhotoFiles = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.files && e.target.files.length > 0) {
+      addImageFiles(e.target.files);
+    }
+    e.target.value = '';
+  };
+
+  const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setIsDragging(false);
+    if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+      addImageFiles(e.dataTransfer.files);
+    }
+  };
+
+  const handleRemovePhoto = (id: string) => {
+    setPhotos((prev) => prev.filter((p) => p.id !== id));
+  };
+
+  // Support Ctrl+V pasting of screenshots / photos while in Photo Draft mode
+  useEffect(() => {
+    if (subMode !== 'stage2') return;
+    const onPaste = (e: ClipboardEvent) => {
+      const items = e.clipboardData?.items;
+      if (!items) return;
+      const pastedFiles: File[] = [];
+      for (const item of items) {
+        if (item.type.startsWith('image/')) {
+          const file = item.getAsFile();
+          if (file) pastedFiles.push(file);
+        }
+      }
+      if (pastedFiles.length > 0) {
+        addImageFiles(pastedFiles);
       }
     };
-    reader.readAsDataURL(file);
+    window.addEventListener('paste', onPaste);
+    return () => window.removeEventListener('paste', onPaste);
+  }, [subMode, addImageFiles]);
+
+  const handleDownloadArduinoBridge = () => {
+    const blob = new Blob([ARDUINO_BRIDGE_INO_SKETCH], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'RoboBench_Bridge.ino';
+    a.click();
+    URL.revokeObjectURL(url);
   };
+
+  const isArduinoBridgeMissing = Boolean(
+    scanError && scanError.includes('RoboBench_Bridge.ino')
+  );
 
   return (
     <div className="stage-scroll">
@@ -157,6 +243,14 @@ export const ScanAndAiStage: React.FC<ScanAndAiStageProps> = ({
                   <span className="mono" style={{ color: 'var(--text-primary)' }}>
                     {systemInfo.machine} · {systemInfo.implementation}
                   </span>
+                ) : isActive ? (
+                  runtime === 'arduino'
+                    ? isDe
+                      ? 'Arduino über USB verbunden — starte den Scan, um die Bridge zu prüfen.'
+                      : 'Arduino connected via USB — run scan to check the bridge.'
+                    : isDe
+                      ? 'Board verbunden — bereit für Auto-Scan.'
+                      : 'Board connected — ready for auto-scan.'
                 ) : (
                   t.hardware.noActiveConnection
                 )}
@@ -172,7 +266,64 @@ export const ScanAndAiStage: React.FC<ScanAndAiStageProps> = ({
               </button>
             </div>
 
-            {scanError && (
+            {scanError && isArduinoBridgeMissing && (
+              <div
+                className="notice-box warn"
+                style={{ display: 'flex', flexDirection: 'column', gap: 10 }}
+              >
+                <div className="flex-between" style={{ gap: 8, alignItems: 'flex-start' }}>
+                  <div style={{ fontWeight: 600, fontSize: 13 }}>
+                    {isDe
+                      ? 'RoboBench_Bridge.ino noch nicht auf dem Arduino installiert'
+                      : 'RoboBench_Bridge.ino is not installed on this Arduino yet'}
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-icon-sm btn-ghost"
+                    onClick={onDismissScanError}
+                    aria-label={t.boards.close}
+                  >
+                    <X size={13} />
+                  </button>
+                </div>
+                <div style={{ fontSize: 12.5, lineHeight: 1.55 }}>
+                  {isDe
+                    ? 'Anders als ein Raspberry Pi Pico (MicroPython) führt ein Arduino kompilierten C++-Code aus. Deshalb muss einmalig der kleine Bridge-Sketch über die Arduino IDE geflasht werden, damit RoboBench Motoren, Servos, I2C und Sensoren live steuern kann.'
+                    : 'Unlike a Raspberry Pi Pico (MicroPython), an Arduino runs compiled C++. Flash the lightweight bridge sketch once via Arduino IDE so RoboBench can control motors, servos, I2C, and sensors live.'}
+                </div>
+                <ol style={{ margin: 0, paddingLeft: 18, fontSize: 12, lineHeight: 1.6 }}>
+                  <li>
+                    {isDe
+                      ? 'RoboBench_Bridge.ino hier herunterladen und in der Arduino IDE öffnen.'
+                      : 'Download RoboBench_Bridge.ino below and open it in Arduino IDE.'}
+                  </li>
+                  <li>
+                    {isDe
+                      ? 'In RoboBench kurz auf „Trennen“ klicken, dann in der Arduino IDE hochladen (überschreibt das bisherige Arduino-Programm!).'
+                      : 'Click "Disconnect" in RoboBench, then upload in Arduino IDE (overwrites the current Arduino sketch!).'}
+                  </li>
+                  <li>
+                    {isDe
+                      ? 'Arduino IDE Serial Monitor schliessen, in RoboBench wieder verbinden und „Scan starten“.'
+                      : 'Close Arduino IDE Serial Monitor, reconnect in RoboBench, and run Scan again.'}
+                  </li>
+                </ol>
+                <div className="flex-row" style={{ gap: 8, flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-primary"
+                    onClick={handleDownloadArduinoBridge}
+                  >
+                    <Download size={12} />
+                    <span>
+                      {isDe ? 'RoboBench_Bridge.ino herunterladen' : 'Download RoboBench_Bridge.ino'}
+                    </span>
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {scanError && !isArduinoBridgeMissing && (
               <ErrorNotice
                 summary={t.feedback.scanFailed}
                 details={scanError}
@@ -404,25 +555,125 @@ export const ScanAndAiStage: React.FC<ScanAndAiStageProps> = ({
             )}
 
             <div className="field-group">
-              <label className="field-label">{t.photo.uploadLabel}</label>
+              <div className="photo-upload-header">
+                <label className="field-label">{t.photo.uploadLabel}</label>
+                <span className="photo-upload-counter mono">
+                  {photos.length} / {MAX_WIRING_PHOTOS} {t.photo.uploadCountLabel}
+                </span>
+              </div>
+
               <input
+                ref={fileInputRef}
                 type="file"
                 accept="image/*"
-                className="input"
-                style={{ paddingTop: 4 }}
-                onChange={handlePhotoFile}
+                multiple
+                hidden
+                onChange={handlePhotoFiles}
               />
-            </div>
 
-            {photoPreview && (
-              <div className="part-canvas-frame">
-                <img
-                  src={photoPreview}
-                  alt="Uploaded wiring preview"
-                  style={{ maxHeight: 220, maxWidth: '100%', display: 'block', borderRadius: 4 }}
-                />
-              </div>
-            )}
+              {photos.length === 0 ? (
+                <div
+                  className={`photo-dropzone ${isDragging ? 'dragging' : ''}`}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => fileInputRef.current?.click()}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      fileInputRef.current?.click();
+                    }
+                  }}
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    setIsDragging(true);
+                  }}
+                  onDragLeave={() => setIsDragging(false)}
+                  onDrop={handleDrop}
+                >
+                  <div className="photo-dropzone-icon">
+                    <ImagePlus size={20} />
+                  </div>
+                  <div className="photo-dropzone-title">{t.photo.uploadDropTitle}</div>
+                  <div className="photo-dropzone-hint">{t.photo.uploadDropHint}</div>
+                  <button
+                    type="button"
+                    className="btn btn-active"
+                    style={{ marginTop: 2 }}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      fileInputRef.current?.click();
+                    }}
+                  >
+                    <Upload size={13} />
+                    <span>{t.photo.uploadSelectBtn}</span>
+                  </button>
+                </div>
+              ) : (
+                <div
+                  className={`photo-gallery-box ${isDragging ? 'dragging' : ''}`}
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    setIsDragging(true);
+                  }}
+                  onDragLeave={() => setIsDragging(false)}
+                  onDrop={handleDrop}
+                >
+                  <div className="photo-thumb-grid">
+                    {photos.map((photo, idx) => (
+                      <div key={photo.id} className="photo-thumb-card">
+                        <div className="photo-thumb-img-wrap">
+                          <img src={photo.dataUrl} alt={`Wiring photo ${idx + 1}`} />
+                          <span className="photo-thumb-badge mono">#{idx + 1}</span>
+                          <button
+                            type="button"
+                            className="photo-thumb-remove"
+                            onClick={() => handleRemovePhoto(photo.id)}
+                            title={isDe ? 'Foto entfernen' : 'Remove photo'}
+                            aria-label={isDe ? 'Foto entfernen' : 'Remove photo'}
+                          >
+                            <X size={12} />
+                          </button>
+                        </div>
+                        <div className="photo-thumb-name mono" title={photo.name}>
+                          {photo.name}
+                        </div>
+                      </div>
+                    ))}
+
+                    {photos.length < MAX_WIRING_PHOTOS && (
+                      <button
+                        type="button"
+                        className="photo-add-tile"
+                        onClick={() => fileInputRef.current?.click()}
+                      >
+                        <Plus size={18} />
+                        <span>{isDe ? 'Foto hinzufügen' : 'Add photo'}</span>
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="photo-gallery-actions">
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-active"
+                      disabled={photos.length >= MAX_WIRING_PHOTOS}
+                      onClick={() => fileInputRef.current?.click()}
+                    >
+                      <ImagePlus size={13} />
+                      <span>{t.photo.uploadAddMoreBtn}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-ghost"
+                      onClick={() => setPhotos([])}
+                    >
+                      <Trash2 size={12} />
+                      <span>{t.photo.uploadClearAllBtn}</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
 
             <div className="field-group">
               <label className="field-label">{t.photo.boardContextLabel}</label>
@@ -439,15 +690,27 @@ export const ScanAndAiStage: React.FC<ScanAndAiStageProps> = ({
               <button
                 type="button"
                 className="btn btn-primary"
-                disabled={!photoPreview || !hasByokKey || isAnalyzingPhoto}
-                onClick={() => photoPreview && onAnalyzePhoto(photoPreview, photoNotes)}
+                disabled={photos.length === 0 || !hasByokKey || isAnalyzingPhoto}
+                onClick={() =>
+                  photos.length > 0 &&
+                  onAnalyzePhoto(
+                    photos.map((p) => p.dataUrl),
+                    photoNotes
+                  )
+                }
               >
                 {isAnalyzingPhoto ? (
                   <Loader2 size={13} className="icon-spin" />
                 ) : (
                   <Sparkles size={13} />
                 )}
-                <span>{isAnalyzingPhoto ? t.photo.analyzing : t.photo.analyzeBtn}</span>
+                <span>
+                  {isAnalyzingPhoto
+                    ? t.photo.analyzing
+                    : photos.length > 1
+                      ? `${t.photo.analyzeBtn} (${photos.length})`
+                      : t.photo.analyzeBtn}
+                </span>
               </button>
               <button type="button" className="btn" onClick={onLoadDemoDraft}>
                 <span>{t.photo.loadDemoDraft}</span>
@@ -539,7 +802,7 @@ export const ScanAndAiStage: React.FC<ScanAndAiStageProps> = ({
                         />
                       </div>
                     ))}
-                    {photoPreview && hasByokKey && (
+                    {photos.length > 0 && hasByokKey && (
                       <button
                         type="button"
                         className="btn btn-sm btn-primary"
@@ -558,7 +821,10 @@ export const ScanAndAiStage: React.FC<ScanAndAiStageProps> = ({
                             .join('; ');
                           const mergedNotes = [photoNotes.trim(), extra].filter(Boolean).join('\n');
                           setPhotoNotes(mergedNotes);
-                          onAnalyzePhoto(photoPreview, mergedNotes);
+                          onAnalyzePhoto(
+                            photos.map((p) => p.dataUrl),
+                            mergedNotes
+                          );
                         }}
                       >
                         {isAnalyzingPhoto ? (

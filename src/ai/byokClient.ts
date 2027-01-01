@@ -378,6 +378,7 @@ async function callProvider(
   prompt: string,
   options?: {
     imageDataUrl?: string;
+    imageDataUrls?: string[];
     systemInstruction?: string;
     jsonMode?: boolean;
     timeoutMs?: number;
@@ -388,13 +389,19 @@ async function callProvider(
     throw new Error('Missing BYOK API key. Open BYOK Settings to configure and save your key.');
   }
 
+  const allImages = [
+    ...(options?.imageDataUrls ?? []),
+    ...(options?.imageDataUrl ? [options.imageDataUrl] : []),
+  ];
+
   const base = validateProviderBaseUrl(settings.baseUrl);
-  const timeoutMs = options?.timeoutMs ?? (options?.imageDataUrl ? 65000 : 50000);
+  const timeoutMs =
+    options?.timeoutMs ?? (allImages.length > 1 ? 110000 : allImages.length === 1 ? 65000 : 50000);
 
   if (settings.provider === 'gemini') {
     const parts: Array<Record<string, unknown>> = [{ text: prompt }];
-    if (options?.imageDataUrl) {
-      const match = /^data:(.+?);base64,(.+)$/.exec(options.imageDataUrl);
+    for (const imgUrl of allImages) {
+      const match = /^data:(.+?);base64,(.+)$/.exec(imgUrl);
       if (match && match[1] && match[2]) {
         parts.push({
           inlineData: {
@@ -431,12 +438,13 @@ async function callProvider(
   }
   messages.push({
     role: 'user',
-    content: options?.imageDataUrl
-      ? [
-          { type: 'text', text: prompt },
-          { type: 'image_url', image_url: { url: options.imageDataUrl } },
-        ]
-      : prompt,
+    content:
+      allImages.length > 0
+        ? [
+            { type: 'text', text: prompt },
+            ...allImages.map((imgUrl) => ({ type: 'image_url', image_url: { url: imgUrl } })),
+          ]
+        : prompt,
   });
 
   const res = await fetchWithTimeout(
@@ -537,6 +545,47 @@ export async function fetchAvailableModels(settings: ByokSettings): Promise<stri
     .slice(0, 20);
 }
 
+function sanitizeJsonControlChars(input: string): string {
+  let out = '';
+  let inString = false;
+  let escaped = false;
+  for (let i = 0; i < input.length; i++) {
+    const ch = input[i]!;
+    const code = input.charCodeAt(i);
+    if (inString) {
+      if (escaped) {
+        out += ch;
+        escaped = false;
+        continue;
+      }
+      if (ch === '\\') {
+        out += ch;
+        escaped = true;
+        continue;
+      }
+      if (ch === '"') {
+        out += ch;
+        inString = false;
+        continue;
+      }
+      if (code < 0x20) {
+        if (ch === '\n') out += '\\n';
+        else if (ch === '\r') out += '\\r';
+        else if (ch === '\t') out += '\\t';
+        else out += `\\u${code.toString(16).padStart(4, '0')}`;
+        continue;
+      }
+      out += ch;
+    } else {
+      if (ch === '"') {
+        inString = true;
+      }
+      out += ch;
+    }
+  }
+  return out;
+}
+
 function extractJsonBlock(raw: string): Record<string, unknown> {
   const fenced = /```(?:json)?\s*([\s\S]*?)```/i.exec(raw);
   const candidate = fenced?.[1] ?? raw;
@@ -545,27 +594,47 @@ function extractJsonBlock(raw: string): Record<string, unknown> {
   if (firstBrace === -1 || lastBrace === -1) {
     throw new Error('AI response did not contain a valid JSON object.');
   }
-  return JSON.parse(candidate.slice(firstBrace, lastBrace + 1)) as Record<string, unknown>;
+  const slice = candidate.slice(firstBrace, lastBrace + 1);
+  try {
+    return JSON.parse(slice) as Record<string, unknown>;
+  } catch {
+    const sanitized = sanitizeJsonControlChars(slice).replace(/,\s*([}\]])/g, '$1');
+    return JSON.parse(sanitized) as Record<string, unknown>;
+  }
 }
 
 export async function analyzeWiringPhotoWithByok(
   settings: ByokSettings,
-  imageDataUrl: string,
+  imageDataUrls: string | string[],
   board: BoardProfile,
   userNotes: string,
   locale: 'de' | 'en' = 'en',
   knownScanSummary?: string
 ): Promise<WiringDraftMapping> {
-  const compressedImage = await resizeImageForVision(imageDataUrl, 896, 0.76);
+  const rawImages = Array.isArray(imageDataUrls) ? imageDataUrls : [imageDataUrls];
+  if (rawImages.length === 0) {
+    throw new Error('No wiring photo provided.');
+  }
+  const compressedImages = await Promise.all(
+    rawImages.map((url) => resizeImageForVision(url, 896, 0.76))
+  );
+  const isArduino = board.runtime === 'arduino';
+  const snippetLang = isArduino ? 'Arduino C++' : 'MicroPython';
   const langInstruction =
     locale === 'de'
-      ? 'CRITICAL LANGUAGE RULE: Write ALL human-readable JSON string values (boardGuess, detectedOrSuspectedDevices, deviceName, notes, warnings, followUpQuestions.question, followUpQuestions.whereToLook, and Python comments) strictly in clear German (Deutsch)!'
-      : 'Write all human-readable JSON string values and Python comments in clear English.';
+      ? `CRITICAL LANGUAGE RULE: Write ALL human-readable JSON string values (boardGuess, detectedOrSuspectedDevices, deviceName, notes, warnings, followUpQuestions.question, followUpQuestions.whereToLook, and ${snippetLang} comments) strictly in clear German (Deutsch)!`
+      : `Write all human-readable JSON string values and ${snippetLang} comments in clear English.`;
 
-  const prompt = `You are a hardware diagnostics assistant for RoboBench (an open MicroPython workbench).
+  const multiPhotoNote =
+    compressedImages.length > 1
+      ? `You are given ${compressedImages.length} photos showing different angles / close-ups of the SAME robot/circuit. Cross-reference wires, pin headers, silkscreen labels, and breakout modules across ALL ${compressedImages.length} images to produce ONE unified wiring draft.`
+      : 'Analyze the attached wiring photo.';
+
+  const prompt = `You are a hardware diagnostics assistant for RoboBench (an open MicroPython & Arduino hardware workbench).
 ${langInstruction}
-Analyze the attached wiring photo. The board could be a Cytron Robo Pico, Raspberry Pi Pico, custom shield, breakout modules, or any unlisted MicroPython carrier board.
-Active selected profile hint: ${board.name} (${board.mcu}).
+${multiPhotoNote}
+The board could be an Arduino (Uno, Nano, Mega, etc.), Cytron Robo Pico, Raspberry Pi Pico, ESP32/ESP8266, custom motor shield, breakout modules, or any unlisted carrier board.
+Active selected profile hint: ${board.name} (${board.mcu}, runtime: ${board.runtime ?? 'micropython'}).
 Already detected via USB scan (do NOT contradict confirmed USB scan facts): ${knownScanSummary || 'Not scanned yet'}.
 User notes: ${userNotes || 'None'}.
 
@@ -577,8 +646,8 @@ Return ONLY valid JSON matching this exact schema (no markdown commentary outsid
   "warnings": ["string"],
   "pinAssignments": [
     {
-      "portOrPins": "e.g. Grove 5 (GP6/GP26) or S4 (GP15)",
-      "deviceName": "e.g. VEML6040 Color Sensor or Unknown Breakout",
+      "portOrPins": "e.g. Grove 5 (GP6/GP26), S4 (GP15), or Arduino D9/D10 / A0",
+      "deviceName": "e.g. VEML6040 Color Sensor, L298N Motor Driver, or Unknown Breakout",
       "kind": "motor | servo | i2c | ultrasonic | adc | gpio | unknown",
       "pins": [6, 26],
       "confidence": 0.0,
@@ -587,23 +656,24 @@ Return ONLY valid JSON matching this exact schema (no markdown commentary outsid
   ],
   "followUpQuestions": [
     {
-      "portOrPins": "e.g. Grove 5 (GP6/GP26)",
+      "portOrPins": "e.g. Grove 5 (GP6/GP26) or D4/D5",
       "question": "Ask the user for the exact model/part designation of this unclear sensor/module",
       "whereToLook": "Concrete hint where to find the label (e.g. white silkscreen text on the front/back of the blue PCB, text engraved on the small black IC chip, or product name on the order/kit packaging)"
     }
   ],
-  "generatedDriverSnippet": "safe MicroPython test snippet"
+  "generatedDriverSnippet": "safe ${snippetLang} test snippet"
 }
 
 Rules:
+- Escape all newlines inside JSON string values as \\n (never emit raw unescaped line breaks or tabs inside JSON strings).
 - Never claim passive wiring is 100% certain; keep confidence realistic (0.35..0.88).
 - For EVERY sensor or breakout module that cannot be read or identified with high confidence (< 0.75 or unknown), you MUST add a helpful entry in "followUpQuestions" asking for the exact designation and giving a concrete "whereToLook" hint on the PCB/module.
-- Highlight wiring polarity risks, shared-pin conflicts (e.g. GP26), or missing power rails in warnings.`;
+- Highlight wiring polarity risks, shared-pin conflicts (e.g. GP26), voltage level mismatches (3.3V vs 5V), or missing power rails in warnings.`;
 
   const raw = await callProvider(settings, prompt, {
-    imageDataUrl: compressedImage,
+    imageDataUrls: compressedImages,
     jsonMode: true,
-    timeoutMs: 90000,
+    timeoutMs: compressedImages.length > 1 ? 120000 : 90000,
   });
   const parsed = extractJsonBlock(raw);
 
