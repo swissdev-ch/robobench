@@ -1,4 +1,14 @@
 export type VerificationState = 'confirmed' | 'unverified' | 'unknown';
+export type BoardRuntime = 'micropython' | 'arduino';
+export type McuFamily = 'rp2040' | 'esp32' | 'esp8266' | 'avr' | 'renesas';
+
+export function formatPinLabel(board: Pick<BoardProfile, 'pinPrefix'>, pin: number): string {
+  const prefix = board.pinPrefix ?? 'GP';
+  if (prefix === 'D' && pin >= 14 && pin <= 21) {
+    return `A${pin - 14}`;
+  }
+  return `${prefix}${pin}`;
+}
 
 export interface MotorChannel {
   id: string;
@@ -76,6 +86,9 @@ export interface BoardProfile {
   name: string;
   kind: 'builtin' | 'generic' | 'custom';
   layoutKind: 'robo-pico' | 'generic-grid';
+  runtime?: BoardRuntime;
+  mcuFamily?: McuFamily;
+  pinPrefix?: 'GP' | 'GPIO' | 'D';
   mcu: string;
   description: string;
   motors: MotorChannel[];

@@ -8,11 +8,56 @@ import type {
 import type { ConnectionState, ConsoleEntry, LiveTelemetry } from '../serial/types';
 import { AI_PROVIDER_PRESETS, type ByokSettings } from './providers';
 
+export type RoboBenchAiAction =
+  | { action: 'run_scan'; label: string }
+  | { action: 'read_sensors'; label: string }
+  | { action: 'ping_repl'; label: string }
+  | { action: 'run_snippet'; label: string; code: string }
+  | { action: 'insert_code'; label: string; code: string }
+  | { action: 'upload_main'; label: string; code: string }
+  | { action: 'set_motor'; label: string; motorId: string; speed: number }
+  | { action: 'set_servo'; label: string; servoId: string; angle: number }
+  | { action: 'beep_buzzer'; label: string }
+  | { action: 'estop'; label: string };
+
+export const READONLY_AI_ACTIONS = new Set<RoboBenchAiAction['action']>([
+  'run_scan',
+  'read_sensors',
+  'ping_repl',
+]);
+
 export interface AiChatMessage {
   id: string;
   role: 'user' | 'assistant';
   text: string;
+  actions?: RoboBenchAiAction[];
   ts: string;
+}
+
+export function parseAiMessageActions(raw: string): {
+  cleanText: string;
+  actions: RoboBenchAiAction[];
+} {
+  const actions: RoboBenchAiAction[] = [];
+  const regex = /```robobench-action\s*([\s\S]*?)```/gi;
+  const cleanText = raw
+    .replace(regex, (_full, jsonBody: string) => {
+      try {
+        const parsed = JSON.parse(jsonBody.trim()) as RoboBenchAiAction | RoboBenchAiAction[];
+        if (Array.isArray(parsed)) {
+          for (const a of parsed) {
+            if (a && typeof a.action === 'string') actions.push(a);
+          }
+        } else if (parsed && typeof parsed.action === 'string') {
+          actions.push(parsed);
+        }
+      } catch {
+        // Ignore malformed action blocks
+      }
+      return '';
+    })
+    .trim();
+  return { cleanText: cleanText || raw.trim(), actions };
 }
 
 export interface RoboBenchDebugContext {
@@ -495,21 +540,32 @@ export function buildRoboBenchSystemPrompt(ctx: RoboBenchDebugContext): string {
   return `You are the built-in Hardware & MicroPython Debugging Assistant inside **RoboBench** (https://robobench.web.app, open-source by SwissDev).
 
 ## About RoboBench (Purpose & Architecture)
-- RoboBench is a browser-based Hardware Test & MicroPython Workbench for the **Cytron Robo Pico / Raspberry Pi Pico** (and extensible custom/generic MicroPython boards).
-- Communication uses the browser **Web Serial API** directly over USB (115200 baud, DTR=HIGH, Raw REPL with Ctrl-C + Ctrl-A/Ctrl-D and framed __RB_BEGIN__/__RB_END__ JSON so probes stay isolated from user console output).
+- RoboBench is a browser-based Hardware Test & Programming Workbench supporting:
+  - **MicroPython boards over Web Serial Raw REPL (115200 baud)**: Cytron Robo Pico / Raspberry Pi Pico (RP2040), ESP32 DevKit, ESP32-S3, ESP8266 NodeMCU, and custom boards.
+  - **Arduino boards (Uno / Nano)**: USB Serial Monitor + C++ (.ino) generator from Scratch Blocks & Rules + optional live pin/motor/servo/I2C control via flashing RoboBench_Bridge.ino.
 - **3-Stage Hardware Detection**:
-  1. Stage 1 (Auto-Scan): Runs isolated MicroPython probes for os.uname(), SoftI2C/I2C bus scan + WHO_AM_I register lookup, filesystem inspection (boot.py/main.py/config.py/lib/), and live GPIO/ADC baseline-vs-delta scanning.
-  2. Stage 2 (Photo + BYOK AI): Analyzes wiring photos and produces an UNVERIFIED draft mapping.
-  3. Stage 3 (1-Click Live Verification): Pulse motors, sweep servos, read live sensors, or check delta to confirm mappings.
-- **Important Hardware Truth**:
-  - Passive sensors (HC-SR04 Ultrasonic, IR reflectance line sensors, DC motors, servos) CANNOT self-identify over GPIO. Only I2C devices (like VEML6040 @ 0x10) respond to an I2C bus scan.
-  - On Cytron Robo Pico: M1=GP8/GP9, M2=GP10/GP11, Servos S1..S4=GP12..GP15, NeoPixel=GP18 (x2), Buttons=GP20/GP21 (active-low pull-up), Buzzer=GP22.
-  - Grove ports on Robo Pico: Grove1=GP0/1, Grove2=GP2/3 (Ultrasonic TRIG=GP3/ECHO=GP2), Grove3=GP4/5 (I2C0/Maker), Grove4=GP16/17, Grove5=GP6/26 (requires SoftI2C because GP26 is NOT hardware SCL!), Grove6=GP26/27 (IR Reflectance on GP27/ADC1 — shares GP26 with Grove5!), Grove7=GP7/28.
-  - Common pitfalls: Thonny/VS Code holding the COM port open; charge-only Micro-USB cable; Pico in RPI-RP2 BOOTSEL mode without MicroPython .uf2; Servo plug reversed (Brown=GND, Red=+V, Orange=Signal); Ultrasonic TRIG/ECHO swapped; shared GP26 conflict between Grove 5 and Grove 6.
-- **Programming Modes**: Scratch-style Visual Blocks (Code -> Blocks), MicroPython editor (Code -> MicroPython), and Rules Drawer (top bar -> Rules).
+  1. Stage 1 (Auto-Scan): Isolated probes for os.uname(), I2C/SoftI2C + WHO_AM_I, filesystem (boot.py/main.py/config.py/lib/), and live GPIO/ADC baseline-vs-delta.
+  2. Stage 2 (Photo + BYOK AI): Wiring photo analysis returning an editable UNVERIFIED draft mapping.
+  3. Stage 3 (1-Click Live Verification): Pulse motors, sweep servos, read real sensors, confirm/reject.
+- **Hardware Truths**:
+  - Passive sensors (HC-SR04 Ultrasonic, IR reflectance) cannot self-identify over GPIO. On a real connected board, RoboBench only shows detected or manually enabled sensors (never fake values).
+  - Cytron Robo Pico: M1=GP8/GP9, M2=GP10/GP11, S1..S4=GP12..GP15, NeoPixel=GP18, BTN1/2=GP20/21, Buzzer=GP22, Grove5=GP6/GP26 (requires SoftI2C), Grove6=GP26/GP27 (shares GP26 with Grove5!).
+  - ESP32: I2C0=GPIO21/22, ADC1=GPIO32..35 (requires ADC.ATTN_11DB for 3.3V). ESP8266: 10-bit PWM (0..1023), ADC(0).
+
+## Executable Workbench Actions (IMPORTANT!)
+You can directly propose workbench/console actions that RoboBench renders as 1-click buttons (or auto-runs for read-only scans when enabled). Whenever executing a scan, reading sensors, running a MicroPython diagnostic snippet, testing a motor/servo, or loading fixed code into the editor would help the user, include one or more fenced blocks using the EXACT tag \`robobench-action\`:
+
+\`\`\`robobench-action
+{"action":"run_scan","label":"Hardware scannen"}
+\`\`\`
+
+Supported actions:
+- Read-only (safe): \`run_scan\`, \`read_sensors\`, \`ping_repl\`
+- Console/Code: \`run_snippet\` (with \`code\`), \`insert_code\` (with \`code\`), \`upload_main\` (with \`code\`)
+- Actuators: \`set_motor\` (\`motorId\`, \`speed\` -100..100), \`set_servo\` (\`servoId\`, \`angle\` 0..180), \`beep_buzzer\`, \`estop\`
 
 ## Live User Session Diagnostics (Read-Only Context)
-- Active Board Profile: ${ctx.board.name} (${ctx.board.id} / ${ctx.board.mcu})
+- Active Board Profile: ${ctx.board.name} (${ctx.board.id} / runtime: ${ctx.board.runtime ?? 'micropython'} / ${ctx.board.mcu})
 - Connection State: ${ctx.connectionState}
 - Board os.uname(): ${ctx.systemInfo ? `${ctx.systemInfo.machine} | ${ctx.systemInfo.implementation}` : 'Not scanned yet'}
 - Detected I2C Devices: ${ctx.i2cDevices.length > 0 ? ctx.i2cDevices.map((d) => `${d.hexAddress} (${d.knownName ?? 'Unknown'}) on GP${d.sda}/GP${d.scl}`).join('; ') : 'None detected / not scanned'}

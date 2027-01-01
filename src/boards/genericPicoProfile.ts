@@ -5,6 +5,9 @@ export const GENERIC_PICO_PROFILE: BoardProfile = {
   name: 'Generic MicroPython / RP2040',
   kind: 'generic',
   layoutKind: 'generic-grid',
+  runtime: 'micropython',
+  mcuFamily: 'rp2040',
+  pinPrefix: 'GP',
   mcu: 'RP2040 / Auto-Discovered',
   description:
     'Open generic profile built at runtime from os.uname(), sys.implementation, and probed pins. Suitable for bare Raspberry Pi Pico, Pico W/2, or unlisted carrier boards.',

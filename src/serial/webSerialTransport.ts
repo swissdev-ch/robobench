@@ -116,9 +116,14 @@ export class WebSerialTransport implements MicroPythonTransport {
 
     // Critical for Raspberry Pi Pico (RP2040 MicroPython USB CDC):
     // MicroPython's TinyUSB CDC ignores host TX/RX until DTR is asserted.
+    // On ESP32/ESP8266 USB-UART auto-reset circuits, avoid pulsing RTS high.
     if (typeof port.setSignals === 'function') {
       try {
-        await port.setSignals({ dataTerminalReady: true, requestToSend: false });
+        if (board.mcuFamily === 'esp32' || board.mcuFamily === 'esp8266') {
+          await port.setSignals({ dataTerminalReady: false, requestToSend: false });
+        } else {
+          await port.setSignals({ dataTerminalReady: true, requestToSend: false });
+        }
       } catch {
         // Some USB-UART bridges ignore setSignals
       }

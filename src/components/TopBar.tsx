@@ -5,7 +5,9 @@ import {
   FileSearch,
   GitBranch,
   Github,
+  HelpCircle,
   KeyRound,
+  MessageSquareCode,
   MoreHorizontal,
   OctagonX,
   Play,
@@ -14,7 +16,6 @@ import {
   RotateCcw,
   SlidersHorizontal,
   Unplug,
-  Wrench,
 } from 'lucide-react';
 import type { BoardProfile } from '../boards/types';
 import { APP_CONFIG } from '../config/constants';
@@ -30,7 +31,9 @@ interface TopBarProps {
   webSerialAllowed: boolean;
   isScanning: boolean;
   rulesOpen: boolean;
+  aiChatOpen: boolean;
   onToggleRules: () => void;
+  onToggleAiChat: () => void;
   onConnectSerial: () => void;
   onDisconnect: () => void;
   onToggleSimulate: () => void;
@@ -39,7 +42,7 @@ interface TopBarProps {
   onEmergencyStop: () => void;
   onSoftReset: () => void;
   onOpenOverviewGate: () => void;
-  onOpenTroubleshooter: () => void;
+  onOpenHelp: () => void;
   onOpenByok: () => void;
   hasByokKey: boolean;
 }
@@ -53,7 +56,9 @@ export const TopBar: React.FC<TopBarProps> = ({
   webSerialAllowed,
   isScanning,
   rulesOpen,
+  aiChatOpen,
   onToggleRules,
+  onToggleAiChat,
   onConnectSerial,
   onDisconnect,
   onToggleSimulate,
@@ -62,7 +67,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   onEmergencyStop,
   onSoftReset,
   onOpenOverviewGate,
-  onOpenTroubleshooter,
+  onOpenHelp,
   onOpenByok,
   hasByokKey,
 }) => {
@@ -102,7 +107,7 @@ export const TopBar: React.FC<TopBarProps> = ({
 
         <select
           className="select"
-          style={{ maxWidth: 180 }}
+          style={{ maxWidth: 205 }}
           aria-label={t.app.manageBoards}
           value={activeBoardId}
           onChange={(e) => onSelectBoard(e.target.value)}
@@ -143,7 +148,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             title={!webSerialAllowed ? t.connection.webSerialUnsupported : t.connection.connectPico}
           >
             <Plug size={13} />
-            <span>{t.connection.connectPico}</span>
+            <span>{locale === 'de' ? 'Verbinden' : 'Connect'}</span>
           </button>
         )}
 
@@ -156,11 +161,11 @@ export const TopBar: React.FC<TopBarProps> = ({
         </button>
       </div>
 
-      {/* Right: Scan, Rules Drawer, BYOK, Lang, GitHub & Overflow (...) */}
+      {/* Right: Scan, Rules, AI Chat, BYOK, Help (?), Lang, GitHub & Overflow */}
       <div className="topbar-group">
         <button className="btn" onClick={onScanHardware} disabled={!isActive || isScanning}>
           <Radar size={13} />
-          <span>{isScanning ? t.scan.scanning : t.connection.scanHardware}</span>
+          <span>{isScanning ? t.scan.scanning : locale === 'de' ? 'Scan' : 'Scan'}</span>
         </button>
 
         <button
@@ -173,12 +178,30 @@ export const TopBar: React.FC<TopBarProps> = ({
         </button>
 
         <button
-          className={`btn ${hasByokKey ? 'btn-active' : 'btn-ghost'}`}
+          className={`btn ${aiChatOpen ? 'btn-active' : 'btn-ghost'}`}
+          onClick={onToggleAiChat}
+          title={locale === 'de' ? 'KI Assistent (Seitenleiste)' : 'AI Assistant Drawer'}
+        >
+          <MessageSquareCode size={13} />
+          <span>{locale === 'de' ? 'KI Chat' : 'AI Chat'}</span>
+        </button>
+
+        <button
+          className={`btn btn-icon ${hasByokKey ? 'btn-active' : 'btn-ghost'}`}
           onClick={onOpenByok}
           title={t.byok.drawerTitle}
+          aria-label={t.byok.drawerTitle}
         >
-          <KeyRound size={13} />
-          <span>{t.app.byokSettings}</span>
+          <KeyRound size={14} />
+        </button>
+
+        <button
+          className="btn btn-icon btn-ghost"
+          onClick={onOpenHelp}
+          title={locale === 'de' ? 'Hilfe & Diagnose' : 'Help & Diagnostics'}
+          aria-label={locale === 'de' ? 'Hilfe & Diagnose' : 'Help & Diagnostics'}
+        >
+          <HelpCircle size={15} />
         </button>
 
         <div className="topbar-divider" />
@@ -201,17 +224,16 @@ export const TopBar: React.FC<TopBarProps> = ({
         </div>
 
         <a
-          className="btn btn-ghost"
+          className="btn btn-icon btn-ghost"
           href={APP_CONFIG.repoUrl}
           target="_blank"
           rel="noopener noreferrer"
-          title={APP_CONFIG.repoUrl}
+          title={`${t.app.starOnGithub} (${APP_CONFIG.repoUrl})`}
+          aria-label={t.app.starOnGithub}
         >
-          <Github size={13} />
-          <span>{t.app.starOnGithub}</span>
+          <Github size={14} />
         </a>
 
-        {/* Compact Overflow Menu: E-Stop, Soft-Reset, Inspect Files, Overview */}
         <div className="menu-anchor" ref={menuRef}>
           <button
             className="btn btn-icon btn-ghost"
@@ -262,17 +284,6 @@ export const TopBar: React.FC<TopBarProps> = ({
                 <span>{t.connection.inspectFiles}</span>
               </button>
               <div className="menu-sep" />
-              <button
-                className="menu-item"
-                role="menuitem"
-                onClick={() => {
-                  setMenuOpen(false);
-                  onOpenTroubleshooter();
-                }}
-              >
-                <Wrench size={13} />
-                <span>{t.app.troubleshootLink}</span>
-              </button>
               <button
                 className="menu-item"
                 role="menuitem"

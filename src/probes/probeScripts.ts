@@ -125,7 +125,10 @@ export function buildPinSampleProbe(board: BoardProfile): string {
 samples = []
 for p in _rb_json.loads(${adcJsonLit}):
     try:
-        val = ADC(Pin(p)).read_u16()
+        a = ADC(Pin(p)) if p != 0 else ADC(0)
+        if hasattr(a, "atten") and hasattr(ADC, "ATTN_11DB"):
+            a.atten(ADC.ATTN_11DB)
+        val = a.read_u16() if hasattr(a, "read_u16") else int(a.read() * 64)
         samples.append({"pin": p, "mode": "ADC", "value": val})
     except Exception:
         pass
@@ -196,53 +199,62 @@ return out`);
 }
 
 export function buildMotorSafeZeroScript(board: BoardProfile): string {
-  const lines: string[] = ['from machine import Pin, PWM'];
+  const lines: string[] = [
+    'from machine import Pin, PWM',
+    'def _rb_z(p):',
+    '    try:',
+    '        w = PWM(Pin(p))',
+    '        w.duty_u16(0) if hasattr(w, "duty_u16") else w.duty(0)',
+    '    except Exception: pass',
+  ];
   for (const m of board.motors) {
-    lines.push(`for _p in (${m.pinA}, ${m.pinB}):`);
-    lines.push(`    try: PWM(Pin(_p)).duty_u16(0)`);
-    lines.push(`    except Exception: pass`);
+    lines.push(`_rb_z(${m.pinA}); _rb_z(${m.pinB})`);
   }
   for (const s of board.servos) {
-    lines.push(`try: PWM(Pin(${s.pin})).duty_u16(0)`);
-    lines.push(`except Exception: pass`);
+    lines.push(`_rb_z(${s.pin})`);
   }
   if (board.buzzer) {
-    lines.push(`try: PWM(Pin(${board.buzzer.pin})).duty_u16(0)`);
-    lines.push(`except Exception: pass`);
+    lines.push(`_rb_z(${board.buzzer.pin})`);
   }
   return lines.join('\n');
 }
 
 export function buildMotorSetScript(pinA: number, pinB: number, speedPct: number, freq = 1000): string {
   const clamped = Math.max(-100, Math.min(100, Math.round(speedPct)));
-  const duty = Math.round((Math.abs(clamped) / 100) * 65535);
+  const duty16 = Math.round((Math.abs(clamped) / 100) * 65535);
+  const duty10 = Math.round((Math.abs(clamped) / 100) * 1023);
   return `from machine import Pin, PWM
+def _sd(w, d16, d10):
+    w.duty_u16(d16) if hasattr(w, "duty_u16") else w.duty(d10)
 _pa = PWM(Pin(${pinA})); _pa.freq(${freq})
 _pb = PWM(Pin(${pinB})); _pb.freq(${freq})
 if ${clamped} > 0:
-    _pa.duty_u16(${duty}); _pb.duty_u16(0)
+    _sd(_pa, ${duty16}, ${duty10}); _sd(_pb, 0, 0)
 elif ${clamped} < 0:
-    _pa.duty_u16(0); _pb.duty_u16(${duty})
+    _sd(_pa, 0, 0); _sd(_pb, ${duty16}, ${duty10})
 else:
-    _pa.duty_u16(0); _pb.duty_u16(0)`;
+    _sd(_pa, 0, 0); _sd(_pb, 0, 0)`;
 }
 
 export function buildMotorPulseVerifyScript(pinA: number, pinB: number, freq = 1000): string {
   return `from machine import Pin, PWM
 import time
+def _sd(w, d16, d10):
+    w.duty_u16(d16) if hasattr(w, "duty_u16") else w.duty(d10)
 _pa = PWM(Pin(${pinA})); _pa.freq(${freq})
 _pb = PWM(Pin(${pinB})); _pb.freq(${freq})
-_pa.duty_u16(29000); _pb.duty_u16(0)
+_sd(_pa, 29000, 460); _sd(_pb, 0, 0)
 time.sleep_ms(320)
-_pa.duty_u16(0); _pb.duty_u16(0)`;
+_sd(_pa, 0, 0); _sd(_pb, 0, 0)`;
 }
 
 export function buildServoSetScript(pin: number, angle: number): string {
   const clamped = Math.max(0, Math.min(180, Math.round(angle)));
-  const duty = Math.round(1638 + (clamped / 180) * (8192 - 1638));
+  const duty16 = Math.round(1638 + (clamped / 180) * (8192 - 1638));
+  const duty10 = Math.round(26 + (clamped / 180) * (128 - 26));
   return `from machine import Pin, PWM
 _sv = PWM(Pin(${pin})); _sv.freq(50)
-_sv.duty_u16(${duty})`;
+_sv.duty_u16(${duty16}) if hasattr(_sv, "duty_u16") else _sv.duty(${duty10})`;
 }
 
 export function buildServoSweepVerifyScript(pin: number): string {
@@ -250,7 +262,10 @@ export function buildServoSweepVerifyScript(pin: number): string {
 import time
 _sv = PWM(Pin(${pin})); _sv.freq(50)
 for _ang in (75, 115, 90):
-    _sv.duty_u16(int(1638 + (_ang / 180.0) * (8192 - 1638)))
+    if hasattr(_sv, "duty_u16"):
+        _sv.duty_u16(int(1638 + (_ang / 180.0) * (8192 - 1638)))
+    else:
+        _sv.duty(int(26 + (_ang / 180.0) * (128 - 26)))
     time.sleep_ms(260)`;
 }
 
@@ -259,9 +274,9 @@ export function buildBuzzerBeepScript(pin: number, freq = 1760, ms = 140): strin
 import time
 _bz = PWM(Pin(${pin}))
 _bz.freq(${freq})
-_bz.duty_u16(24000)
+_bz.duty_u16(24000) if hasattr(_bz, "duty_u16") else _bz.duty(512)
 time.sleep_ms(${ms})
-_bz.duty_u16(0)`;
+_bz.duty_u16(0) if hasattr(_bz, "duty_u16") else _bz.duty(0)`;
 }
 
 export function buildNeoPixelSetScript(pin: number, count: number, r: number, g: number, b: number): string {

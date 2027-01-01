@@ -1780,4 +1780,54 @@ body,
   word-break: break-word;
 }
 
+/* Right Collapsible AI Chat Drawer */
+.ai-chat-drawer {
+  width: 360px;
+  min-width: 360px;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-panel);
+  border-left: 1px solid var(--border-subtle);
+  overflow: hidden;
+}
+
+@media (max-width: 900px) {
+  .ai-chat-drawer {
+    width: 300px;
+    min-width: 300px;
+  }
+}
+
+.ai-drawer-subbar {
+  padding: 7px 14px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-canvas);
+}
+
+.ai-drawer-messages {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ai-drawer-input {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border-top: 1px solid var(--border-subtle);
+  background: var(--bg-canvas);
+}
+
+.ai-action-card {
+  padding: 7px 9px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+}
+
 

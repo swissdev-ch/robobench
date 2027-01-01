@@ -5,6 +5,9 @@ export const ROBO_PICO_PROFILE: BoardProfile = {
   name: 'Cytron Robo Pico',
   kind: 'builtin',
   layoutKind: 'robo-pico',
+  runtime: 'micropython',
+  mcuFamily: 'rp2040',
+  pinPrefix: 'GP',
   mcu: 'RP2040 / Raspberry Pi Pico',
   description:
     'Cytron Robo Pico carrier board with dual DC motor driver (M1/M2), 4x servo ports, 7x Grove ports, Maker Qwiic port, 2x NeoPixel, 2x user buttons, and piezo buzzer.',

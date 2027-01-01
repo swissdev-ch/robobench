@@ -1,8 +1,11 @@
 import React from 'react';
 import { Download, Lock, Play, Sparkles, Unlock, Upload } from 'lucide-react';
+import type { BoardRuntime } from '../boards/types';
 import { useI18n } from '../i18n';
+import { ARDUINO_BRIDGE_INO_SKETCH } from '../serial/arduinoBridgeTransport';
 
 interface CodeStageProps {
+  runtime: BoardRuntime;
   isActive: boolean;
   code: string;
   detached: boolean;
@@ -16,6 +19,7 @@ interface CodeStageProps {
 }
 
 export const CodeStage: React.FC<CodeStageProps> = ({
+  runtime,
   isActive,
   code,
   detached,
@@ -28,13 +32,24 @@ export const CodeStage: React.FC<CodeStageProps> = ({
   hasByokKey,
 }) => {
   const { t } = useI18n();
+  const isArduino = runtime === 'arduino';
 
   const handleDownload = () => {
-    const blob = new Blob([code], { type: 'text/x-python;charset=utf-8' });
+    const blob = new Blob([code], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'main.py';
+    a.download = isArduino ? 'robobench_sketch.ino' : 'main.py';
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleDownloadBridge = () => {
+    const blob = new Blob([ARDUINO_BRIDGE_INO_SKETCH], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'RoboBench_Bridge.ino';
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -72,20 +87,33 @@ export const CodeStage: React.FC<CodeStageProps> = ({
             <span>{t.programming.aiAdaptPorts}</span>
           </button>
 
-          <button className="btn btn-sm btn-ghost" onClick={handleDownload}>
-            <Download size={11} />
-            <span>{t.programming.downloadPy}</span>
-          </button>
-
-          <button className="btn btn-sm" disabled={!isActive} onClick={onRunSnippet}>
-            <Play size={11} />
-            <span>{t.programming.runSnippet}</span>
-          </button>
-
-          <button className="btn btn-sm btn-primary" disabled={!isActive} onClick={onUploadMain}>
-            <Upload size={11} />
-            <span>{t.programming.uploadMain}</span>
-          </button>
+          {isArduino ? (
+            <>
+              <button className="btn btn-sm" onClick={handleDownloadBridge}>
+                <Download size={11} />
+                <span>Bridge .ino</span>
+              </button>
+              <button className="btn btn-sm btn-primary" onClick={handleDownload}>
+                <Download size={11} />
+                <span>Download .ino</span>
+              </button>
+            </>
+          ) : (
+            <>
+              <button className="btn btn-sm btn-ghost" onClick={handleDownload}>
+                <Download size={11} />
+                <span>{t.programming.downloadPy}</span>
+              </button>
+              <button className="btn btn-sm" disabled={!isActive} onClick={onRunSnippet}>
+                <Play size={11} />
+                <span>{t.programming.runSnippet}</span>
+              </button>
+              <button className="btn btn-sm btn-primary" disabled={!isActive} onClick={onUploadMain}>
+                <Upload size={11} />
+                <span>{t.programming.uploadMain}</span>
+              </button>
+            </>
+          )}
         </div>
       </div>
 

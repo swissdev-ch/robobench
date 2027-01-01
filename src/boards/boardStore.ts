@@ -1,3 +1,4 @@
+import { EXTRA_BUILTIN_BOARDS } from './espAndArduinoProfiles';
 import { GENERIC_PICO_PROFILE } from './genericPicoProfile';
 import { ROBO_PICO_PROFILE } from './roboPicoProfile';
 import type { BoardProfile } from './types';
@@ -33,7 +34,12 @@ export function saveCustomBoards(boards: BoardProfile[]): void {
 }
 
 export function getAllBoards(customBoards: BoardProfile[], genericOverride?: BoardProfile): BoardProfile[] {
-  return [ROBO_PICO_PROFILE, genericOverride ?? GENERIC_PICO_PROFILE, ...customBoards];
+  return [
+    ROBO_PICO_PROFILE,
+    ...EXTRA_BUILTIN_BOARDS,
+    genericOverride ?? GENERIC_PICO_PROFILE,
+    ...customBoards,
+  ];
 }
 
 export function createBlankCustomBoard(name = 'Custom MicroPython Board'): BoardProfile {
