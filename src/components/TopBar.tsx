@@ -6,7 +6,9 @@ import {
   GitBranch,
   Github,
   HelpCircle,
+  Info,
   KeyRound,
+  Loader2,
   MessageSquareCode,
   MoreHorizontal,
   OctagonX,
@@ -41,7 +43,8 @@ interface TopBarProps {
   onInspectFiles: () => void;
   onEmergencyStop: () => void;
   onSoftReset: () => void;
-  onOpenOverviewGate: () => void;
+  onOpenWelcome: () => void;
+  onStartTour: () => void;
   onOpenHelp: () => void;
   onOpenByok: () => void;
   hasByokKey: boolean;
@@ -66,7 +69,8 @@ export const TopBar: React.FC<TopBarProps> = ({
   onInspectFiles,
   onEmergencyStop,
   onSoftReset,
-  onOpenOverviewGate,
+  onOpenWelcome,
+  onStartTour,
   onOpenHelp,
   onOpenByok,
   hasByokKey,
@@ -83,8 +87,15 @@ export const TopBar: React.FC<TopBarProps> = ({
         setMenuOpen(false);
       }
     };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMenuOpen(false);
+    };
     document.addEventListener('mousedown', onDocClick);
-    return () => document.removeEventListener('mousedown', onDocClick);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onDocClick);
+      window.removeEventListener('keydown', onKeyDown);
+    };
   }, [menuOpen]);
 
   const statusLabel =
@@ -101,108 +112,140 @@ export const TopBar: React.FC<TopBarProps> = ({
       {/* Left: Brand, Board & Connection */}
       <div className="topbar-group">
         <div className="brand-mark" title={`${APP_CONFIG.appName} v${APP_CONFIG.version}`}>
-          <Cpu size={15} color="#3B82F6" />
+          <Cpu size={16} color="#3B82F6" />
           <span>{APP_CONFIG.appName}</span>
         </div>
 
-        <select
-          className="select"
-          style={{ maxWidth: 205 }}
-          aria-label={t.app.manageBoards}
-          value={activeBoardId}
-          onChange={(e) => onSelectBoard(e.target.value)}
-        >
-          {boards.map((b) => (
-            <option key={b.id} value={b.id}>
-              {b.name}
-            </option>
-          ))}
-        </select>
-
-        <button
-          className="btn btn-icon btn-ghost"
-          onClick={onOpenBoardManager}
-          title={t.boards.modalTitle}
-          aria-label={t.boards.modalTitle}
-        >
-          <SlidersHorizontal size={14} />
-        </button>
-
-        <div className="topbar-divider" />
-
-        <span className="conn-indicator" data-state={connectionState}>
-          <span className="status-dot" />
-          <span>{statusLabel}</span>
-        </span>
-
-        {connectionState === 'connected' ? (
-          <button className="btn" onClick={onDisconnect}>
-            <Unplug size={13} />
-            <span>{t.connection.disconnect}</span>
-          </button>
-        ) : (
-          <button
-            className="btn btn-primary"
-            onClick={onConnectSerial}
-            disabled={!webSerialAllowed || connectionState === 'connecting'}
-            title={!webSerialAllowed ? t.connection.webSerialUnsupported : t.connection.connectPico}
+        <div className="topbar-group" data-tour="connection">
+          <select
+            className="select"
+            style={{ maxWidth: 196 }}
+            aria-label={t.app.manageBoards}
+            value={activeBoardId}
+            onChange={(e) => onSelectBoard(e.target.value)}
           >
-            <Plug size={13} />
-            <span>{locale === 'de' ? 'Verbinden' : 'Connect'}</span>
-          </button>
-        )}
+            {boards.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.name}
+              </option>
+            ))}
+          </select>
 
-        <button
-          className={`btn ${connectionState === 'simulated' ? 'btn-active' : 'btn-ghost'}`}
-          onClick={onToggleSimulate}
-        >
-          <Play size={12} />
-          <span>{connectionState === 'simulated' ? t.connection.exitSim : t.connection.simulate}</span>
-        </button>
+          <button
+            type="button"
+            className="btn btn-icon btn-ghost"
+            onClick={onOpenBoardManager}
+            title={t.boards.modalTitle}
+            aria-label={t.boards.modalTitle}
+          >
+            <SlidersHorizontal size={14} />
+          </button>
+
+          <div className="topbar-divider" />
+
+          <span className="conn-indicator" data-state={connectionState}>
+            <span className="status-dot" />
+            <span>{statusLabel}</span>
+          </span>
+
+          {connectionState === 'connected' ? (
+            <button type="button" className="btn" onClick={onDisconnect}>
+              <Unplug size={13} />
+              <span>{t.connection.disconnect}</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={onConnectSerial}
+              disabled={!webSerialAllowed || connectionState === 'connecting'}
+              title={!webSerialAllowed ? t.connection.webSerialUnsupported : t.connection.connectPico}
+            >
+              {connectionState === 'connecting' ? (
+                <Loader2 size={13} className="icon-spin" />
+              ) : (
+                <Plug size={13} />
+              )}
+              <span>
+                {connectionState === 'connecting'
+                  ? t.connection.connecting
+                  : locale === 'de'
+                    ? 'Verbinden'
+                    : 'Connect'}
+              </span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            className={`btn ${connectionState === 'simulated' ? 'btn-active' : 'btn-ghost'}`}
+            onClick={onToggleSimulate}
+            title={
+              locale === 'de'
+                ? 'Ohne echte Hardware im Simulationsmodus testen'
+                : 'Test without physical hardware in Simulation mode'
+            }
+          >
+            <Play size={12} />
+            <span>{connectionState === 'simulated' ? t.connection.exitSim : t.connection.simulate}</span>
+          </button>
+        </div>
       </div>
 
-      {/* Right: Scan, Rules, AI Chat, BYOK, Help (?), Lang, GitHub & Overflow */}
+      {/* Right: Tools, Language, Star on GitHub & Overflow */}
       <div className="topbar-group">
-        <button className="btn" onClick={onScanHardware} disabled={!isActive || isScanning}>
-          <Radar size={13} />
-          <span>{isScanning ? t.scan.scanning : locale === 'de' ? 'Scan' : 'Scan'}</span>
-        </button>
+        <div className="topbar-group" data-tour="assist-tools">
+          <button
+            type="button"
+            className="btn"
+            onClick={onScanHardware}
+            disabled={!isActive || isScanning}
+            title={t.scan.stage1Desc}
+          >
+            {isScanning ? <Loader2 size={13} className="icon-spin" /> : <Radar size={13} />}
+            <span>{isScanning ? t.scan.scanning : t.connection.scanHardware}</span>
+          </button>
 
-        <button
-          className={`btn ${rulesOpen ? 'btn-active' : 'btn-ghost'}`}
-          onClick={onToggleRules}
-          title={t.programming.tabRules}
-        >
-          <GitBranch size={13} />
-          <span>{t.app.rulesDrawer}</span>
-        </button>
+          <button
+            type="button"
+            className={`btn ${rulesOpen ? 'btn-active' : 'btn-ghost'}`}
+            onClick={onToggleRules}
+            title={t.programming.tabRules}
+          >
+            <GitBranch size={13} />
+            <span>{t.app.rulesDrawer}</span>
+          </button>
 
-        <button
-          className={`btn ${aiChatOpen ? 'btn-active' : 'btn-ghost'}`}
-          onClick={onToggleAiChat}
-          title={locale === 'de' ? 'KI Assistent (Seitenleiste)' : 'AI Assistant Drawer'}
-        >
-          <MessageSquareCode size={13} />
-          <span>{locale === 'de' ? 'KI Chat' : 'AI Chat'}</span>
-        </button>
+          <button
+            type="button"
+            className={`btn ${aiChatOpen ? 'btn-active' : 'btn-ghost'}`}
+            onClick={onToggleAiChat}
+            title={t.app.aiChatDrawer}
+          >
+            <MessageSquareCode size={13} />
+            <span>{t.app.aiChatDrawer}</span>
+          </button>
 
-        <button
-          className={`btn btn-icon ${hasByokKey ? 'btn-active' : 'btn-ghost'}`}
-          onClick={onOpenByok}
-          title={t.byok.drawerTitle}
-          aria-label={t.byok.drawerTitle}
-        >
-          <KeyRound size={14} />
-        </button>
+          <button
+            type="button"
+            className={`btn btn-icon ${hasByokKey ? 'btn-active' : 'btn-ghost'}`}
+            onClick={onOpenByok}
+            title={t.byok.drawerTitle}
+            aria-label={t.byok.drawerTitle}
+          >
+            <KeyRound size={14} />
+          </button>
 
-        <button
-          className="btn btn-icon btn-ghost"
-          onClick={onOpenHelp}
-          title={locale === 'de' ? 'Hilfe & Diagnose' : 'Help & Diagnostics'}
-          aria-label={locale === 'de' ? 'Hilfe & Diagnose' : 'Help & Diagnostics'}
-        >
-          <HelpCircle size={15} />
-        </button>
+          <button
+            type="button"
+            className="btn btn-icon btn-ghost"
+            onClick={onOpenHelp}
+            title={t.app.tabHelp}
+            aria-label={t.app.tabHelp}
+          >
+            <HelpCircle size={15} />
+          </button>
+        </div>
 
         <div className="topbar-divider" />
 
@@ -224,18 +267,20 @@ export const TopBar: React.FC<TopBarProps> = ({
         </div>
 
         <a
-          className="btn btn-icon btn-ghost"
+          className="btn btn-sm btn-ghost"
           href={APP_CONFIG.repoUrl}
           target="_blank"
           rel="noopener noreferrer"
-          title={`${t.app.starOnGithub} (${APP_CONFIG.repoUrl})`}
+          title={t.app.starOnGithub}
           aria-label={t.app.starOnGithub}
         >
           <Github size={14} />
+          <span className="topbar-gh-label">{t.app.starOnGithub}</span>
         </a>
 
         <div className="menu-anchor" ref={menuRef}>
           <button
+            type="button"
             className="btn btn-icon btn-ghost"
             onClick={() => setMenuOpen((v) => !v)}
             title={t.hardware.moreTools}
@@ -248,6 +293,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           {menuOpen && (
             <div className="menu-popover" role="menu">
               <button
+                type="button"
                 className="menu-item danger"
                 role="menuitem"
                 disabled={!isActive}
@@ -256,10 +302,11 @@ export const TopBar: React.FC<TopBarProps> = ({
                   onEmergencyStop();
                 }}
               >
-                <OctagonX size={13} />
+                <OctagonX size={14} />
                 <span>{t.connection.estop}</span>
               </button>
               <button
+                type="button"
                 className="menu-item"
                 role="menuitem"
                 disabled={!isActive}
@@ -268,10 +315,11 @@ export const TopBar: React.FC<TopBarProps> = ({
                   onSoftReset();
                 }}
               >
-                <RotateCcw size={13} />
+                <RotateCcw size={14} />
                 <span>{t.connection.softReset}</span>
               </button>
               <button
+                type="button"
                 className="menu-item"
                 role="menuitem"
                 disabled={!isActive || isScanning}
@@ -280,20 +328,33 @@ export const TopBar: React.FC<TopBarProps> = ({
                   onInspectFiles();
                 }}
               >
-                <FileSearch size={13} />
+                <FileSearch size={14} />
                 <span>{t.connection.inspectFiles}</span>
               </button>
               <div className="menu-sep" />
               <button
+                type="button"
                 className="menu-item"
                 role="menuitem"
                 onClick={() => {
                   setMenuOpen(false);
-                  onOpenOverviewGate();
+                  onOpenWelcome();
                 }}
               >
-                <Compass size={13} />
-                <span>{t.app.overview}</span>
+                <Info size={14} />
+                <span>{t.app.welcomeMenuLabel}</span>
+              </button>
+              <button
+                type="button"
+                className="menu-item"
+                role="menuitem"
+                onClick={() => {
+                  setMenuOpen(false);
+                  onStartTour();
+                }}
+              >
+                <Compass size={14} />
+                <span>{t.welcome.startTour}</span>
               </button>
             </div>
           )}

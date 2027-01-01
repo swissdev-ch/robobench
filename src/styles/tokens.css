@@ -1,44 +1,61 @@
-/* RoboBench OLED Precision Instrument Design System
- * Calm dark hierarchy: #000000 canvas, #0A0D12 panels, #12171F active/selected,
- * 1px solid #1E2530 hairlines only where needed. Zero gradients, blur, or glow.
+/* RoboBench Clean Engineering Design Tokens
+ * Calm dark-slate hierarchy, 1px crisp borders, zero neon/glow,
+ * tactile micro-interactions, and tabular numerals for live telemetry.
  */
 
 :root {
-  --bg-canvas: #000000;
-  --bg-panel: #0a0d12;
-  --bg-active: #12171f;
-  --bg-hover: #0f131a;
-  --bg-inset: #05070a;
+  --bg-canvas: #0b0e13;
+  --bg-panel: #11161f;
+  --bg-elevated: #161c27;
+  --bg-active: #1a2230;
+  --bg-hover: #151c27;
+  --bg-inset: #080b10;
 
-  --border-subtle: #1e2530;
-  --border-strong: #2c3545;
+  --border-subtle: #212937;
+  --border-strong: #313d50;
   --border-focus: #3b82f6;
 
-  --text-primary: #e6ebf2;
-  --text-secondary: #929fae;
-  --text-muted: #5c6777;
-  --text-inverse: #000000;
+  --text-primary: #e8edf5;
+  --text-secondary: #9aa7b8;
+  --text-muted: #6c798c;
+  --text-inverse: #0b0e13;
 
   --accent-primary: #3b82f6;
+  --accent-hover: #4f90f8;
   --accent-bright: #60a5fa;
-  --accent-tint: rgba(59, 130, 246, 0.12);
+  --accent-tint: rgba(59, 130, 246, 0.13);
+  --accent-border: rgba(59, 130, 246, 0.42);
 
   --status-ok: #22c55e;
-  --status-ok-tint: rgba(34, 197, 94, 0.1);
+  --status-ok-text: #86efac;
+  --status-ok-tint: rgba(34, 197, 94, 0.11);
+  --status-ok-border: rgba(34, 197, 94, 0.35);
+
   --status-warn: #f59e0b;
-  --status-warn-tint: rgba(245, 158, 11, 0.1);
+  --status-warn-text: #fcd34d;
+  --status-warn-tint: rgba(245, 158, 11, 0.11);
+  --status-warn-border: rgba(245, 158, 11, 0.35);
+
   --status-danger: #ef4444;
-  --status-danger-tint: rgba(239, 68, 68, 0.14);
+  --status-danger-text: #fca5a5;
+  --status-danger-tint: rgba(239, 68, 68, 0.13);
+  --status-danger-border: rgba(239, 68, 68, 0.42);
+
   --status-sim: #38bdf8;
-  --status-sim-tint: rgba(56, 189, 248, 0.1);
+  --status-sim-text: #7dd3fc;
+  --status-sim-tint: rgba(56, 189, 248, 0.11);
 
   --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --font-mono: 'JetBrains Mono', 'Cascadia Code', 'Fira Code', Consolas, ui-monospace, monospace;
 
-  --radius-sm: 2px;
-  --radius-md: 3px;
+  --radius-sm: 5px;
+  --radius-md: 7px;
+  --radius-lg: 10px;
+  --shadow-popover: 0 10px 30px rgba(0, 0, 0, 0.45);
+  --shadow-modal: 0 18px 48px rgba(0, 0, 0, 0.58);
+
   --topbar-height: 52px;
-  --bottombar-height: 32px;
-  --rail-width: 244px;
-  --rules-drawer-width: 330px;
+  --bottombar-height: 34px;
+  --rail-width: 248px;
+  --rules-drawer-width: 344px;
 }

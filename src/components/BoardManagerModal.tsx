@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Copy, Download, Plus, Trash2, Upload, X } from 'lucide-react';
 import { createBlankCustomBoard } from '../boards/boardStore';
 import type { BoardProfile, I2CBusDef, MotorChannel, ServoChannel } from '../boards/types';
@@ -11,6 +11,7 @@ interface BoardManagerModalProps {
   onSelectBoard: (id: string) => void;
   onSaveCustomBoard: (board: BoardProfile) => void;
   onDeleteCustomBoard: (id: string) => void;
+  onNotify: (text: string, tone?: 'ok' | 'info' | 'warn' | 'err') => void;
   onClose: () => void;
 }
 
@@ -97,14 +98,28 @@ export const BoardManagerModal: React.FC<BoardManagerModalProps> = ({
   onSelectBoard,
   onSaveCustomBoard,
   onDeleteCustomBoard,
+  onNotify,
   onClose,
 }) => {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
+  const isDe = locale === 'de';
   const [editing, setEditing] = useState<BoardProfile | null>(null);
   const [motorsText, setMotorsText] = useState('');
   const [servosText, setServosText] = useState('');
   const [i2cText, setI2cText] = useState('');
   const [adcText, setAdcText] = useState('');
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (editing) setEditing(null);
+        else onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, editing, onClose]);
 
   if (!open) return null;
 
@@ -143,6 +158,7 @@ export const BoardManagerModal: React.FC<BoardManagerModalProps> = ({
     onSaveCustomBoard(updated);
     onSelectBoard(updated.id);
     setEditing(null);
+    onNotify(t.feedback.saved, 'ok');
   };
 
   const handleExport = (board: BoardProfile) => {
@@ -153,6 +169,7 @@ export const BoardManagerModal: React.FC<BoardManagerModalProps> = ({
     a.download = `${board.id}.board.json`;
     a.click();
     URL.revokeObjectURL(url);
+    onNotify(t.feedback.downloaded, 'ok');
   };
 
   const handleImport = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -171,9 +188,10 @@ export const BoardManagerModal: React.FC<BoardManagerModalProps> = ({
           };
           onSaveCustomBoard(imported);
           onSelectBoard(imported.id);
+          onNotify(t.feedback.saved, 'ok');
         }
       } catch {
-        // Ignore invalid JSON
+        onNotify(isDe ? 'Ungültige JSON-Datei' : 'Invalid JSON file', 'err');
       }
     };
     reader.readAsText(file);
@@ -181,10 +199,20 @@ export const BoardManagerModal: React.FC<BoardManagerModalProps> = ({
 
   return (
     <div className="overlay" onClick={onClose}>
-      <div className="modal-box" onClick={(e) => e.stopPropagation()}>
+      <div
+        className="modal-box"
+        role="dialog"
+        aria-modal="true"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="modal-header">
           <strong>{t.boards.modalTitle}</strong>
-          <button className="btn btn-sm btn-ghost" onClick={onClose}>
+          <button
+            type="button"
+            className="btn btn-icon-sm btn-ghost"
+            onClick={onClose}
+            aria-label={t.boards.close}
+          >
             <X size={14} />
           </button>
         </div>
@@ -194,6 +222,7 @@ export const BoardManagerModal: React.FC<BoardManagerModalProps> = ({
             <>
               <div className="flex-between">
                 <button
+                  type="button"
                   className="btn btn-primary btn-sm"
                   onClick={() => startEdit(createBlankCustomBoard())}
                 >
@@ -212,20 +241,25 @@ export const BoardManagerModal: React.FC<BoardManagerModalProps> = ({
                   <tr>
                     <th>Board</th>
                     <th>MCU</th>
-                    <th>Type</th>
-                    <th>Actions</th>
+                    <th>{isDe ? 'Typ' : 'Type'}</th>
+                    <th style={{ textAlign: 'right' }}>{t.hardware.actions}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {boards.map((b) => (
-                    <tr key={b.id} className={b.id === activeBoardId ? 'selected' : ''}>
+                    <tr
+                      key={b.id}
+                      className={b.id === activeBoardId ? 'selected' : ''}
+                      style={{ cursor: 'pointer' }}
+                      onClick={() => onSelectBoard(b.id)}
+                    >
                       <td>
                         <div style={{ fontWeight: 600 }}>{b.name}</div>
-                        <div className="mono" style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
+                        <div className="mono" style={{ fontSize: 11, color: 'var(--text-muted)' }}>
                           M:{b.motors.length} · S:{b.servos.length} · I2C:{b.i2cBuses.length} · ADC:{b.adcPins.length}
                         </div>
                       </td>
-                      <td className="mono" style={{ fontSize: 11 }}>
+                      <td className="mono" style={{ fontSize: 11.5 }}>
                         {b.mcu}
                       </td>
                       <td>
@@ -237,21 +271,34 @@ export const BoardManagerModal: React.FC<BoardManagerModalProps> = ({
                               : t.boards.custom}
                         </span>
                       </td>
-                      <td>
-                        <div className="flex-row" style={{ gap: 4 }}>
-                          <button className="btn btn-sm" onClick={() => startEdit(b, b.kind !== 'custom')}>
+                      <td style={{ textAlign: 'right' }} onClick={(e) => e.stopPropagation()}>
+                        <div className="flex-row" style={{ gap: 4, justifyContent: 'flex-end' }}>
+                          <button
+                            type="button"
+                            className="btn btn-sm"
+                            onClick={() => startEdit(b, b.kind !== 'custom')}
+                          >
                             <Copy size={11} />
-                            <span>{b.kind === 'custom' ? 'Edit' : t.boards.duplicate}</span>
+                            <span>{b.kind === 'custom' ? t.boards.edit : t.boards.duplicate}</span>
                           </button>
-                          <button className="btn btn-sm" onClick={() => handleExport(b)}>
-                            <Download size={11} />
+                          <button
+                            type="button"
+                            className="btn btn-icon-sm btn-ghost"
+                            onClick={() => handleExport(b)}
+                            title={t.boards.exportJson}
+                            aria-label={t.boards.exportJson}
+                          >
+                            <Download size={12} />
                           </button>
                           {b.kind === 'custom' && (
                             <button
-                              className="btn btn-sm btn-danger"
+                              type="button"
+                              className="btn btn-icon-sm btn-danger"
                               onClick={() => onDeleteCustomBoard(b.id)}
+                              title={t.boards.delete}
+                              aria-label={t.boards.delete}
                             >
-                              <Trash2 size={11} />
+                              <Trash2 size={12} />
                             </button>
                           )}
                         </div>
@@ -262,7 +309,7 @@ export const BoardManagerModal: React.FC<BoardManagerModalProps> = ({
               </table>
             </>
           ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               <div className="grid-2">
                 <div className="field-group">
                   <label className="field-label">{t.boards.nameLabel}</label>
@@ -338,15 +385,15 @@ export const BoardManagerModal: React.FC<BoardManagerModalProps> = ({
         <div className="modal-footer">
           {editing ? (
             <>
-              <button className="btn" onClick={() => setEditing(null)}>
-                Cancel
+              <button type="button" className="btn" onClick={() => setEditing(null)}>
+                {t.boards.cancel}
               </button>
-              <button className="btn btn-primary" onClick={handleSave}>
+              <button type="button" className="btn btn-primary" onClick={handleSave}>
                 {t.boards.saveProfile}
               </button>
             </>
           ) : (
-            <button className="btn" onClick={onClose}>
+            <button type="button" className="btn" onClick={onClose}>
               {t.boards.close}
             </button>
           )}

@@ -401,9 +401,25 @@ export class WebSerialTransport implements MicroPythonTransport {
         address: number;
         whoAmI?: Record<string, string>;
       }>;
-    }>(buildI2CScanProbe(board), 6500);
+      skipped?: Array<{ busId: string; reason: string; count?: number }>;
+    }>(buildI2CScanProbe(board), 8500);
 
-    return res.devices.map((d) => {
+    if (res.skipped && res.skipped.length > 0) {
+      this.callbacks.onConsole({
+        kind: 'sys',
+        text: `I2C scan skipped idle/unconnected buses: ${res.skipped.map((s) => `${s.busId} (${s.reason})`).join(', ')}`,
+      });
+    }
+
+    // Defensive frontend guard: never allow >12 devices from a single bus (stuck-low SDA fault)
+    const countByBus = new Map<string, number>();
+    for (const d of res.devices) {
+      countByBus.set(d.busId, (countByBus.get(d.busId) ?? 0) + 1);
+    }
+
+    const validDevices = res.devices.filter((d) => (countByBus.get(d.busId) ?? 0) <= 12);
+
+    return validDevices.map((d) => {
       const hexAddress = `0x${d.address.toString(16).toUpperCase().padStart(2, '0')}`;
       const matched = matchKnownI2CDevice(d.address, d.sda, d.scl, d.whoAmI);
       return {
@@ -416,7 +432,12 @@ export class WebSerialTransport implements MicroPythonTransport {
         knownName: matched.knownName,
         category: matched.category,
         whoAmI: d.whoAmI,
-        verification: matched.knownName ? 'confirmed' : 'unknown',
+        verification:
+          matched.knownName && matched.whoAmIMatched !== false
+            ? 'confirmed'
+            : matched.knownName
+              ? 'unverified'
+              : 'unknown',
         suggestedDriver: matched.driverSnippet,
       };
     });

@@ -50,22 +50,50 @@ export function buildI2CScanProbe(board: BoardProfile): string {
   );
 
   return wrapFramedProbe(`from machine import Pin, SoftI2C
+import time
 buses = _rb_json.loads(${busesJsonStringLiteral})
 found = []
-probe_regs = (0x00, 0x0F, 0x75, 0xC0, 0xD0)
+skipped = []
+probe_regs = (0x00, 0x0F, 0x75, 0x92, 0xC0, 0xD0)
 for b in buses:
     try:
+        # Real I2C buses require external pull-up resistors (~2.2k-10k) on both SDA and SCL.
+        # On an unconnected Grove port or a port with a non-I2C device, SDA/SCL float or sit LOW,
+        # which causes SoftI2C.scan() to falsely report all 112 addresses (0x08..0x77) as 0x00!
+        p_sda = Pin(b["sda"], Pin.IN, Pin.PULL_DOWN)
+        p_scl = Pin(b["scl"], Pin.IN, Pin.PULL_DOWN)
+        time.sleep_ms(2)
+        idle_ok = (p_sda.value() == 1 and p_scl.value() == 1)
+        # Release pulldown before initializing SoftI2C
+        Pin(b["sda"], Pin.IN)
+        Pin(b["scl"], Pin.IN)
+        if not idle_ok:
+            skipped.append({"busId": b["id"], "reason": "no_pullups_or_low"})
+            continue
+
         i2c = SoftI2C(sda=Pin(b["sda"]), scl=Pin(b["scl"]), freq=b["freq"], timeout=25000)
-        addrs = i2c.scan()
+        addrs = [a for a in i2c.scan() if 0x08 <= a <= 0x77]
+        # A stuck-low SDA line reports dozens of ghost addresses; discard faulted bus scans.
+        if len(addrs) > 12:
+            skipped.append({"busId": b["id"], "reason": "too_many_addrs", "count": len(addrs)})
+            continue
+
+        bus_devs = []
+        all_zero_count = 0
         for a in addrs:
             who = {}
+            non_zero = False
             for r in probe_regs:
                 try:
                     v = i2c.readfrom_mem(a, r, 1)[0]
                     who["0x%02X" % r] = "0x%02X" % v
+                    if v != 0 and v != 0xFF:
+                        non_zero = True
                 except Exception:
                     pass
-            found.append({
+            if not non_zero:
+                all_zero_count += 1
+            bus_devs.append({
                 "busId": b["id"],
                 "sda": b["sda"],
                 "scl": b["scl"],
@@ -73,9 +101,15 @@ for b in buses:
                 "address": a,
                 "whoAmI": who,
             })
+
+        if len(bus_devs) >= 6 and all_zero_count == len(bus_devs):
+            skipped.append({"busId": b["id"], "reason": "all_zero_ghosts", "count": len(bus_devs)})
+            continue
+
+        found.extend(bus_devs)
     except Exception:
         pass
-return {"devices": found}`);
+return {"devices": found, "skipped": skipped}`);
 }
 
 export function buildSingleI2CRegProbe(sda: number, scl: number, address: number): string {
@@ -163,13 +197,19 @@ for b in cfg.get("buttons", []):
 
 u = cfg.get("ultrasonic")
 if u:
-    try:
-        trig = Pin(u["trig"], Pin.OUT)
-        echo = Pin(u["echo"], Pin.IN)
-        trig.value(0); time.sleep_us(2)
+    def _measure_ultra(t_pin, e_pin):
+        trig = Pin(t_pin, Pin.OUT)
+        echo = Pin(e_pin, Pin.IN)
+        trig.value(0); time.sleep_us(4)
         trig.value(1); time.sleep_us(10)
         trig.value(0)
-        dur = time_pulse_us(echo, 1, 25000)
+        return time_pulse_us(echo, 1, 25000)
+
+    try:
+        dur = _measure_ultra(u["trig"], u["echo"])
+        if dur < 0:
+            # Fallback if TRIG/ECHO are wired swapped on the Grove connector
+            dur = _measure_ultra(u["echo"], u["trig"])
         out["ultrasonicCm"] = None if dur < 0 else round((dur * 0.0343) / 2.0, 1)
     except Exception:
         out["ultrasonicCm"] = None
@@ -180,7 +220,7 @@ if c:
         i2c = SoftI2C(sda=Pin(c["sda"]), scl=Pin(c["scl"]), freq=100000, timeout=25000)
         addr = c["address"]
         i2c.writeto_mem(addr, 0x00, b'\\x00\\x00')
-        time.sleep_ms(45)
+        time.sleep_ms(60)
         r = int.from_bytes(i2c.readfrom_mem(addr, 0x08, 2), 'little')
         g = int.from_bytes(i2c.readfrom_mem(addr, 0x09, 2), 'little')
         b = int.from_bytes(i2c.readfrom_mem(addr, 0x0A, 2), 'little')
@@ -191,7 +231,10 @@ if c:
 ref = cfg.get("reflectance")
 if ref:
     try:
-        out["reflectanceAdc"] = ADC(Pin(ref["adcPin"])).read_u16()
+        a = ADC(Pin(ref["adcPin"])) if ref["adcPin"] != 0 else ADC(0)
+        if hasattr(a, "atten") and hasattr(ADC, "ATTN_11DB"):
+            a.atten(ADC.ATTN_11DB)
+        out["reflectanceAdc"] = a.read_u16() if hasattr(a, "read_u16") else int(a.read() * 64)
     except Exception:
         out["reflectanceAdc"] = None
 

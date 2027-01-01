@@ -95,11 +95,17 @@ export const PortRail: React.FC<PortRailProps> = ({
     });
   }
   if (visibleSensorIds.includes('sensor-color')) {
+    const colorMap: Record<string, string> = {
+      blue: t.hardware.colorBlue,
+      red: t.hardware.colorRed,
+      green: t.hardware.colorGreen,
+      neutral: t.hardware.colorNeutral,
+    };
     sensorRows.push({
       id: 'sensor-color',
       label: 'Color I2C',
       pin: '0x10 · GP6/26',
-      value: telemetry.colorLabel.toUpperCase(),
+      value: colorMap[telemetry.colorLabel] ?? telemetry.colorLabel,
       dot: statusOf('sensor-color', 'unverified'),
     });
   }
@@ -108,7 +114,12 @@ export const PortRail: React.FC<PortRailProps> = ({
       id: 'sensor-reflect',
       label: 'IR ADC',
       pin: 'GP27',
-      value: telemetry.reflectanceAdc >= 0 ? (telemetry.reflectanceIsBlack ? 'BLK' : 'WHT') : '—',
+      value:
+        telemetry.reflectanceAdc >= 0
+          ? telemetry.reflectanceIsBlack
+            ? t.sim.blackDetected
+            : t.sim.whiteDetected
+          : '—',
       dot: statusOf('sensor-reflect', 'unverified'),
     });
   }
@@ -141,16 +152,16 @@ export const PortRail: React.FC<PortRailProps> = ({
       id: b.id,
       label: b.id,
       pin: `GP${b.pin}`,
-      value: telemetry.buttons[b.id] ? 'LOW' : 'HIGH',
+      value: telemetry.buttons[b.id] ? t.hardware.buttonPressed : t.hardware.buttonIdle,
       dot: statusOf(b.id, 'confirmed'),
     })),
     ...(board.buzzer
       ? [
           {
             id: 'BUZZER',
-            label: 'BUZ',
+            label: 'Buzzer',
             pin: `GP${board.buzzer.pin}`,
-            value: telemetry.buzzerActive ? `${telemetry.buzzerFreq}Hz` : 'IDLE',
+            value: telemetry.buzzerActive ? `${telemetry.buzzerFreq} Hz` : t.hardware.buttonIdle,
             dot: statusOf('BUZZER', 'confirmed'),
           },
         ]
@@ -249,7 +260,7 @@ export const PortRail: React.FC<PortRailProps> = ({
   );
 
   return (
-    <aside className="port-rail" aria-label="Ports">
+    <aside className="port-rail" aria-label="Ports" data-tour="port-rail">
       {renderGroup(t.app.railActuators, actuatorRows)}
 
       {renderGroup(

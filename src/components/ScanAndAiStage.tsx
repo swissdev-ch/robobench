@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Activity, Camera, Check, FileCode2, Radar, Sparkles } from 'lucide-react';
+import { Activity, Camera, Check, FileCode2, Loader2, Radar, Sparkles } from 'lucide-react';
 import type {
   BoardSystemInfo,
   DraftPinAssignment,
@@ -10,11 +10,13 @@ import type {
   WiringDraftMapping,
 } from '../boards/types';
 import { useI18n } from '../i18n';
+import { ErrorNotice } from './ErrorNotice';
 
 interface ScanAndAiStageProps {
   isActive: boolean;
   isScanning: boolean;
   scanError: string | null;
+  onDismissScanError: () => void;
   systemInfo: BoardSystemInfo | null;
   i2cDevices: ProbedI2CDevice[];
   inspectedFiles: InspectedFileInfo[];
@@ -29,6 +31,7 @@ interface ScanAndAiStageProps {
   hasByokKey: boolean;
   isAnalyzingPhoto: boolean;
   photoError: string | null;
+  onDismissPhotoError: () => void;
   wiringDraft: WiringDraftMapping | null;
   onAnalyzePhoto: (imageDataUrl: string, notes: string) => void;
   onLoadDemoDraft: () => void;
@@ -42,6 +45,7 @@ export const ScanAndAiStage: React.FC<ScanAndAiStageProps> = ({
   isActive,
   isScanning,
   scanError,
+  onDismissScanError,
   systemInfo,
   i2cDevices,
   inspectedFiles,
@@ -55,6 +59,7 @@ export const ScanAndAiStage: React.FC<ScanAndAiStageProps> = ({
   hasByokKey,
   isAnalyzingPhoto,
   photoError,
+  onDismissPhotoError,
   wiringDraft,
   onAnalyzePhoto,
   onLoadDemoDraft,
@@ -63,7 +68,8 @@ export const ScanAndAiStage: React.FC<ScanAndAiStageProps> = ({
   onInsertDriverSnippet,
   onOpenByok,
 }) => {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
+  const isDe = locale === 'de';
   const [subMode, setSubMode] = useState<'stage1' | 'stage2'>('stage1');
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [photoNotes, setPhotoNotes] = useState('');
@@ -114,7 +120,7 @@ export const ScanAndAiStage: React.FC<ScanAndAiStageProps> = ({
               className={subMode === 'stage1' ? 'active' : ''}
               onClick={() => setSubMode('stage1')}
             >
-              <Radar size={12} />
+              <Radar size={13} />
               <span>{t.hardware.tabScan}</span>
             </button>
             <button
@@ -122,7 +128,7 @@ export const ScanAndAiStage: React.FC<ScanAndAiStageProps> = ({
               className={subMode === 'stage2' ? 'active' : ''}
               onClick={() => setSubMode('stage2')}
             >
-              <Camera size={12} />
+              <Camera size={13} />
               <span>{t.hardware.tabPhoto}</span>
             </button>
           </div>
@@ -130,22 +136,33 @@ export const ScanAndAiStage: React.FC<ScanAndAiStageProps> = ({
 
         {subMode === 'stage1' ? (
           <>
-            <div className="flex-between">
-              <div className="mono" style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-                {systemInfo
-                  ? `${systemInfo.machine} · ${systemInfo.implementation}`
-                  : t.hardware.noActiveConnection}
+            <div className="part-control-bar">
+              <div style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
+                {systemInfo ? (
+                  <span className="mono" style={{ color: 'var(--text-primary)' }}>
+                    {systemInfo.machine} · {systemInfo.implementation}
+                  </span>
+                ) : (
+                  t.hardware.noActiveConnection
+                )}
               </div>
-              <button className="btn btn-primary" disabled={!isActive || isScanning} onClick={onRunFullScan}>
-                <Radar size={13} />
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={!isActive || isScanning}
+                onClick={onRunFullScan}
+              >
+                {isScanning ? <Loader2 size={13} className="icon-spin" /> : <Radar size={13} />}
                 <span>{isScanning ? t.scan.scanning : t.scan.runFullScan}</span>
               </button>
             </div>
 
             {scanError && (
-              <div className="notice-box warn mono" style={{ fontSize: 11.5, whiteSpace: 'pre-wrap' }}>
-                {scanError}
-              </div>
+              <ErrorNotice
+                summary={t.feedback.scanFailed}
+                details={scanError}
+                onDismiss={onDismissScanError}
+              />
             )}
 
             {/* I2C Bus & WHO_AM_I */}
@@ -154,7 +171,7 @@ export const ScanAndAiStage: React.FC<ScanAndAiStageProps> = ({
                 <span className="section-title">{t.scan.i2cBusTitle}</span>
               </div>
               {i2cDevices.length === 0 ? (
-                <div style={{ color: 'var(--text-muted)', fontSize: 12 }}>{t.scan.i2cEmpty}</div>
+                <div className="empty-state">{t.scan.i2cEmpty}</div>
               ) : (
                 <table className="data-table">
                   <thead>
@@ -172,14 +189,14 @@ export const ScanAndAiStage: React.FC<ScanAndAiStageProps> = ({
                         <td className="mono" style={{ fontWeight: 600 }}>
                           {dev.hexAddress}
                         </td>
-                        <td className="mono" style={{ fontSize: 11 }}>
+                        <td className="mono" style={{ fontSize: 11.5 }}>
                           {dev.soft ? 'SoftI2C' : 'I2C'} GP{dev.sda}/{dev.scl}
                         </td>
                         <td>
-                          <div>{dev.knownName ?? `Unknown I2C device @ ${dev.hexAddress}`}</div>
-                          <div style={{ marginTop: 2 }}>{renderStatus(dev.verification)}</div>
+                          <div>{dev.knownName ?? `Unknown I2C @ ${dev.hexAddress}`}</div>
+                          <div style={{ marginTop: 3 }}>{renderStatus(dev.verification)}</div>
                         </td>
-                        <td className="mono" style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
+                        <td className="mono" style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
                           {dev.whoAmI && Object.keys(dev.whoAmI).length > 0
                             ? Object.entries(dev.whoAmI)
                                 .map(([k, v]) => `${k}:${v}`)
@@ -189,6 +206,7 @@ export const ScanAndAiStage: React.FC<ScanAndAiStageProps> = ({
                         <td style={{ textAlign: 'right' }}>
                           <div className="flex-row" style={{ justifyContent: 'flex-end', gap: 6 }}>
                             <button
+                              type="button"
                               className="btn btn-sm btn-ghost"
                               disabled={!isActive}
                               onClick={() => onProbeI2CRegs(dev)}
@@ -196,6 +214,7 @@ export const ScanAndAiStage: React.FC<ScanAndAiStageProps> = ({
                               {t.scan.i2cProbeBtn}
                             </button>
                             <button
+                              type="button"
                               className="btn btn-sm btn-active"
                               onClick={() => onSuggestDriver(dev)}
                             >
@@ -217,7 +236,7 @@ export const ScanAndAiStage: React.FC<ScanAndAiStageProps> = ({
                 <span className="section-title">{t.scan.fsTitle}</span>
               </div>
               {inspectedFiles.length === 0 ? (
-                <div style={{ color: 'var(--text-muted)', fontSize: 12 }}>{t.scan.fsEmpty}</div>
+                <div className="empty-state">{t.scan.fsEmpty}</div>
               ) : (
                 <table className="data-table">
                   <thead>
@@ -237,11 +256,14 @@ export const ScanAndAiStage: React.FC<ScanAndAiStageProps> = ({
                           {f.size} B
                         </td>
                         <td>
-                          <div className="mono" style={{ fontSize: 11 }}>
+                          <div className="mono" style={{ fontSize: 11.5 }}>
                             {f.imports.length > 0 ? f.imports.join(', ') : '—'}
                           </div>
                           {f.pinHints.length > 0 && (
-                            <div className="mono" style={{ fontSize: 10.5, color: 'var(--accent-bright)' }}>
+                            <div
+                              className="mono"
+                              style={{ fontSize: 11, color: 'var(--accent-bright)', marginTop: 2 }}
+                            >
                               {f.pinHints.map((p) => `GP${p}`).join(' ')}
                             </div>
                           )}
@@ -258,18 +280,24 @@ export const ScanAndAiStage: React.FC<ScanAndAiStageProps> = ({
               <div className="section-heading-row">
                 <div>
                   <div className="section-title">
-                    <Activity size={12} />
+                    <Activity size={13} />
                     <span>{t.scan.deltaTitle}</span>
                   </div>
-                  <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 3 }}>
+                  <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 3 }}>
                     {t.scan.deltaDesc}
                   </div>
                 </div>
                 <div className="flex-row" style={{ gap: 6 }}>
-                  <button className="btn btn-sm" disabled={!isActive} onClick={onCaptureBaseline}>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    disabled={!isActive}
+                    onClick={onCaptureBaseline}
+                  >
                     {t.scan.captureBaseline}
                   </button>
                   <button
+                    type="button"
                     className="btn btn-sm btn-primary"
                     disabled={!isActive || !hasBaseline}
                     onClick={onSampleDelta}
@@ -298,11 +326,14 @@ export const ScanAndAiStage: React.FC<ScanAndAiStageProps> = ({
                         </td>
                         <td className="mono">{s.baseline}</td>
                         <td className="mono">{s.current}</td>
-                        <td className="mono" style={{ color: s.reacting ? '#86EFAC' : 'var(--text-muted)' }}>
+                        <td
+                          className="mono"
+                          style={{ color: s.reacting ? 'var(--status-ok-text)' : 'var(--text-muted)' }}
+                        >
                           {s.delta >= 0 ? `+${s.delta}` : s.delta}
                         </td>
                         <td>
-                          <span className={`status-tag ${s.reacting ? 'confirmed pulse-active' : ''}`}>
+                          <span className={`status-tag ${s.reacting ? 'confirmed' : ''}`}>
                             <span className="status-tag-dot" />
                             <span>{s.reacting ? t.scan.deltaReacting : t.scan.deltaQuiet}</span>
                           </span>
@@ -317,9 +348,9 @@ export const ScanAndAiStage: React.FC<ScanAndAiStageProps> = ({
         ) : (
           <>
             {!hasByokKey && (
-              <div className="notice-box info flex-between">
+              <div className="notice-box info flex-between" style={{ flexWrap: 'wrap', gap: 10 }}>
                 <span>{t.photo.noKeyHint}</span>
-                <button className="btn btn-sm" onClick={onOpenByok}>
+                <button type="button" className="btn btn-sm" onClick={onOpenByok}>
                   {t.app.byokSettings}
                 </button>
               </div>
@@ -331,7 +362,7 @@ export const ScanAndAiStage: React.FC<ScanAndAiStageProps> = ({
                 type="file"
                 accept="image/*"
                 className="input"
-                style={{ paddingTop: 5 }}
+                style={{ paddingTop: 4 }}
                 onChange={handlePhotoFile}
               />
             </div>
@@ -341,7 +372,7 @@ export const ScanAndAiStage: React.FC<ScanAndAiStageProps> = ({
                 <img
                   src={photoPreview}
                   alt="Uploaded wiring preview"
-                  style={{ maxHeight: 200, maxWidth: '100%', display: 'block' }}
+                  style={{ maxHeight: 220, maxWidth: '100%', display: 'block', borderRadius: 4 }}
                 />
               </div>
             )}
@@ -357,27 +388,45 @@ export const ScanAndAiStage: React.FC<ScanAndAiStageProps> = ({
               />
             </div>
 
-            <div className="flex-row" style={{ gap: 10 }}>
+            <div className="flex-row" style={{ gap: 10, flexWrap: 'wrap' }}>
               <button
+                type="button"
                 className="btn btn-primary"
                 disabled={!photoPreview || !hasByokKey || isAnalyzingPhoto}
                 onClick={() => photoPreview && onAnalyzePhoto(photoPreview, photoNotes)}
               >
-                <Sparkles size={13} />
+                {isAnalyzingPhoto ? (
+                  <Loader2 size={13} className="icon-spin" />
+                ) : (
+                  <Sparkles size={13} />
+                )}
                 <span>{isAnalyzingPhoto ? t.photo.analyzing : t.photo.analyzeBtn}</span>
               </button>
-              <button className="btn" onClick={onLoadDemoDraft}>
+              <button type="button" className="btn" onClick={onLoadDemoDraft}>
                 <span>{t.photo.loadDemoDraft}</span>
               </button>
             </div>
 
-            {photoError && <div className="notice-box warn">{photoError}</div>}
+            {photoError && (
+              <ErrorNotice
+                summary={
+                  isDe
+                    ? 'Foto-Analyse fehlgeschlagen. Prüfe API-Key, Modell oder Dateigrösse.'
+                    : 'Photo analysis failed. Check your API key, model, or image size.'
+                }
+                details={photoError}
+                onDismiss={onDismissPhotoError}
+              />
+            )}
 
             {wiringDraft && (
-              <div className="section-block" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-                <div className="flex-between">
+              <div
+                className="section-block"
+                style={{ display: 'flex', flexDirection: 'column', gap: 14 }}
+              >
+                <div className="flex-between" style={{ flexWrap: 'wrap', gap: 8 }}>
                   <span className="section-title">{t.photo.draftHeader}</span>
-                  <span className="status-tag unverified">
+                  <span className="status-tag unverified tabular">
                     <span className="status-tag-dot" />
                     <span>
                       {t.photo.confidence}: {Math.round(wiringDraft.confidence * 100)}%
@@ -385,16 +434,15 @@ export const ScanAndAiStage: React.FC<ScanAndAiStageProps> = ({
                   </span>
                 </div>
 
-                <div className="mono" style={{ fontSize: 12.5 }}>
-                  <strong>{t.photo.boardGuess}:</strong> {wiringDraft.boardGuess}
+                <div style={{ fontSize: 12.5 }}>
+                  <strong>{t.photo.boardGuess}:</strong>{' '}
+                  <span className="mono">{wiringDraft.boardGuess}</span>
                 </div>
 
                 {wiringDraft.warnings.length > 0 && (
                   <div className="notice-box warn">
-                    <div className="field-label" style={{ color: '#FCD34D', marginBottom: 4 }}>
-                      {t.photo.warnings}
-                    </div>
-                    <ul style={{ margin: 0, paddingLeft: 16 }}>
+                    <div style={{ fontWeight: 600, marginBottom: 4 }}>{t.photo.warnings}</div>
+                    <ul style={{ margin: 0, paddingLeft: 18 }}>
                       {wiringDraft.warnings.map((w, i) => (
                         <li key={i}>{w}</li>
                       ))}
@@ -405,8 +453,8 @@ export const ScanAndAiStage: React.FC<ScanAndAiStageProps> = ({
                 <table className="data-table">
                   <thead>
                     <tr>
-                      <th>Port / Pins</th>
-                      <th>Device Guess</th>
+                      <th>{isDe ? 'Port / Pins' : 'Port / Pins'}</th>
+                      <th>{isDe ? 'Vermutetes Teil' : 'Device Guess'}</th>
                       <th>{t.hardware.status}</th>
                     </tr>
                   </thead>
@@ -434,7 +482,7 @@ export const ScanAndAiStage: React.FC<ScanAndAiStageProps> = ({
                           />
                         </td>
                         <td>
-                          <span className="status-tag unverified">
+                          <span className="status-tag unverified tabular">
                             <span className="status-tag-dot" />
                             <span>
                               {t.hardware.unverified} ({Math.round(item.confidence * 100)}%)
@@ -447,11 +495,16 @@ export const ScanAndAiStage: React.FC<ScanAndAiStageProps> = ({
                 </table>
 
                 <div className="flex-row" style={{ gap: 10, flexWrap: 'wrap' }}>
-                  <button className="btn btn-primary" onClick={onApplyDraftToPanel}>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={onApplyDraftToPanel}
+                  >
                     <Check size={13} />
                     <span>{t.photo.applyDraft}</span>
                   </button>
                   <button
+                    type="button"
                     className="btn"
                     onClick={() => onInsertDriverSnippet(wiringDraft.generatedDriverSnippet)}
                   >
@@ -467,8 +520,9 @@ export const ScanAndAiStage: React.FC<ScanAndAiStageProps> = ({
                     style={{
                       margin: 0,
                       padding: 12,
-                      background: 'var(--bg-panel)',
+                      background: 'var(--bg-inset)',
                       border: '1px solid var(--border-subtle)',
+                      borderRadius: 'var(--radius-sm)',
                       fontSize: 11.5,
                       overflowX: 'auto',
                     }}
