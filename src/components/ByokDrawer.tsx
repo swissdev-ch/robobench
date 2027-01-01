@@ -3,6 +3,7 @@ import {
   Activity,
   AlertTriangle,
   Check,
+  ExternalLink,
   KeyRound,
   Loader2,
   RefreshCw,
@@ -71,9 +72,20 @@ export const ByokDrawer: React.FC<ByokDrawerProps> = ({
   const preset = AI_PROVIDER_PRESETS[draft.provider];
   const quickModels =
     draft.provider === 'gemini'
-      ? ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.5-pro', 'gemini-2.0-flash']
+      ? [
+          'gemini-3-flash-preview',
+          'gemini-2.5-flash',
+          'gemini-2.5-flash-lite',
+          'gemini-2.5-pro',
+          'gemini-flash-latest',
+        ]
       : draft.provider === 'openrouter'
-        ? ['google/gemini-2.5-flash', 'openai/gpt-4o-mini', 'anthropic/claude-3.5-haiku']
+        ? [
+            'google/gemini-3-flash-preview',
+            'google/gemini-2.5-flash',
+            'openai/gpt-4o-mini',
+            'anthropic/claude-3.5-haiku',
+          ]
         : [];
 
   const handleFetchModels = async () => {
@@ -179,6 +191,41 @@ export const ByokDrawer: React.FC<ByokDrawerProps> = ({
             <span>{t.byok.privacyBanner}</span>
           </div>
 
+          {/* Prominent Free Google AI Studio API Key Guide */}
+          {draft.provider === 'gemini' && (
+            <div className="welcome-honest-box">
+              <div className="flex-between" style={{ gap: 8, flexWrap: 'wrap' }}>
+                <strong style={{ fontSize: 12.5, color: 'var(--accent-bright)' }}>
+                  {t.byok.guideTitle}
+                </strong>
+                <a
+                  className="btn btn-sm btn-primary"
+                  href="https://aistudio.google.com/apikey"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <span>{isDe ? 'Google AI Studio öffnen' : 'Open Google AI Studio'}</span>
+                  <ExternalLink size={11} />
+                </a>
+              </div>
+              <ol
+                style={{
+                  margin: 0,
+                  paddingLeft: 18,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 4,
+                  fontSize: 12,
+                  color: 'var(--text-secondary)',
+                }}
+              >
+                {t.byok.guideSteps.map((step, idx) => (
+                  <li key={idx}>{step}</li>
+                ))}
+              </ol>
+            </div>
+          )}
+
           <div className="field-group">
             <label className="field-label">{t.byok.providerPreset}</label>
             <select
@@ -227,8 +274,17 @@ export const ByokDrawer: React.FC<ByokDrawerProps> = ({
               onChange={(e) => setDraft({ ...draft, model: e.target.value })}
             />
             {(availableModels.length > 0 || quickModels.length > 0) && (
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginTop: 3 }}>
-                {(availableModels.length > 0 ? availableModels : quickModels).slice(0, 8).map((m) => (
+              <div
+                style={{
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  gap: 5,
+                  marginTop: 4,
+                  maxHeight: 112,
+                  overflowY: 'auto',
+                }}
+              >
+                {(availableModels.length > 0 ? availableModels : quickModels).slice(0, 18).map((m) => (
                   <button
                     key={m}
                     type="button"
@@ -241,6 +297,11 @@ export const ByokDrawer: React.FC<ByokDrawerProps> = ({
                 ))}
               </div>
             )}
+            <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+              {isDe
+                ? 'Tipp: Klicke nach Eingabe deines Keys auf „Modelle laden“, um alle aktuell verfügbaren Gemini-Modelle direkt von Google abzurufen.'
+                : 'Tip: After pasting your key, click "Fetch Models" to load all currently available Gemini models directly from Google.'}
+            </span>
           </div>
 
           <div className="notice-box" style={{ fontSize: 12 }}>
@@ -316,27 +377,6 @@ export const ByokDrawer: React.FC<ByokDrawerProps> = ({
               <span>{t.byok.localStorageWarning}</span>
             </div>
           )}
-
-          <div style={{ borderTop: '1px solid var(--border-subtle)', paddingTop: 12 }}>
-            <div style={{ fontWeight: 600, fontSize: 12.5, color: 'var(--accent-bright)', marginBottom: 6 }}>
-              {t.byok.guideTitle}
-            </div>
-            <ol
-              style={{
-                margin: 0,
-                paddingLeft: 18,
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 5,
-                fontSize: 12,
-                color: 'var(--text-secondary)',
-              }}
-            >
-              {t.byok.guideSteps.map((step, idx) => (
-                <li key={idx}>{step}</li>
-              ))}
-            </ol>
-          </div>
         </div>
 
         <div className="modal-footer" style={{ justifyContent: 'space-between' }}>

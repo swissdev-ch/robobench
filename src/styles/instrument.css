@@ -2224,13 +2224,54 @@ input[type='radio'] {
   word-break: break-word;
 }
 
-.ai-drawer-input {
+.ai-drawer-composer {
   display: flex;
-  align-items: center;
+  flex-direction: column;
   gap: 8px;
   padding: 10px 12px;
   border-top: 1px solid var(--border-subtle);
   background: var(--bg-elevated);
+}
+
+.ai-composer-preview {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.ai-composer-preview img {
+  max-height: 72px;
+  max-width: 120px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  object-fit: cover;
+  display: block;
+}
+
+.ai-drawer-input {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.ai-chat-textarea {
+  flex: 1;
+  min-height: 36px;
+  max-height: 148px;
+  padding: 7px 10px;
+  resize: none;
+  overflow-y: auto;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.chat-attached-img {
+  max-height: 160px;
+  max-width: 100%;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  object-fit: contain;
+  align-self: flex-start;
 }
 
 .ai-action-card {
