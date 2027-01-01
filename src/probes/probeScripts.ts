@@ -60,16 +60,18 @@ for b in buses:
         # Real I2C buses require external pull-up resistors (~2.2k-10k) on both SDA and SCL.
         # On an unconnected Grove port or a port with a non-I2C device, SDA/SCL float or sit LOW,
         # which causes SoftI2C.scan() to falsely report all 112 addresses (0x08..0x77) as 0x00!
-        p_sda = Pin(b["sda"], Pin.IN, Pin.PULL_DOWN)
-        p_scl = Pin(b["scl"], Pin.IN, Pin.PULL_DOWN)
-        time.sleep_ms(2)
-        idle_ok = (p_sda.value() == 1 and p_scl.value() == 1)
-        # Release pulldown before initializing SoftI2C
-        Pin(b["sda"], Pin.IN)
-        Pin(b["scl"], Pin.IN)
-        if not idle_ok:
-            skipped.append({"busId": b["id"], "reason": "no_pullups_or_low"})
-            continue
+        # Guard Pin.PULL_DOWN because ESP8266 MicroPython does not expose Pin.PULL_DOWN.
+        if hasattr(Pin, "PULL_DOWN"):
+            p_sda = Pin(b["sda"], Pin.IN, Pin.PULL_DOWN)
+            p_scl = Pin(b["scl"], Pin.IN, Pin.PULL_DOWN)
+            time.sleep_ms(2)
+            idle_ok = (p_sda.value() == 1 and p_scl.value() == 1)
+            # Release pulldown before initializing SoftI2C
+            Pin(b["sda"], Pin.IN)
+            Pin(b["scl"], Pin.IN)
+            if not idle_ok:
+                skipped.append({"busId": b["id"], "reason": "no_pullups_or_low"})
+                continue
 
         i2c = SoftI2C(sda=Pin(b["sda"]), scl=Pin(b["scl"]), freq=b["freq"], timeout=25000)
         addrs = [a for a in i2c.scan() if 0x08 <= a <= 0x77]
@@ -166,9 +168,14 @@ return {"deleted": True, "path": ${JSON.stringify(path)}}`);
 
 export function buildPinSampleProbe(board: BoardProfile): string {
   const adcJsonLit = JSON.stringify(JSON.stringify(board.adcPins));
-  const gpioJsonLit = JSON.stringify(
-    JSON.stringify(board.digitalPins.filter((p) => !board.adcPins.includes(p)).slice(0, 16))
-  );
+  const buttonPins = board.buttons.map((b) => b.pin);
+  const gpioList = Array.from(
+    new Set([
+      ...buttonPins,
+      ...board.digitalPins.filter((p) => !board.adcPins.includes(p)),
+    ])
+  ).slice(0, 20);
+  const gpioJsonLit = JSON.stringify(JSON.stringify(gpioList));
   return wrapFramedProbe(`from machine import Pin, ADC
 samples = []
 for p in _rb_json.loads(${adcJsonLit}):
@@ -342,9 +349,10 @@ for _ang in (75, 115, 90):
 
 export function buildBuzzerBeepScript(pin: number, freq = 1760, ms = 140): string {
   return `from machine import Pin, PWM
-import time
+import sys, time
 _bz = PWM(Pin(${pin}))
-_bz.freq(${freq})
+_f = min(${freq}, 1000) if getattr(sys, "platform", "") == "esp8266" else ${freq}
+_bz.freq(_f)
 _bz.duty_u16(24000) if hasattr(_bz, "duty_u16") else _bz.duty(512)
 time.sleep_ms(${ms})
 _bz.duty_u16(0) if hasattr(_bz, "duty_u16") else _bz.duty(0)`;
@@ -363,14 +371,14 @@ export function parsePythonHints(snippet: string): { imports: string[]; pinHints
   const imports = new Set<string>();
   const pinHints = new Set<number>();
 
-  const importRegex = /^\s*(?:from\s+([\w.]+)\s+import|import\s+([\w.,\s]+))/gm;
+  const importRegex = /^[ \t]*(?:from[ \t]+([\w.]+)[ \t]+import|import[ \t]+([\w., \t]+))/gm;
   let match: RegExpExecArray | null;
   while ((match = importRegex.exec(snippet)) !== null) {
     if (match[1]) {
       imports.add(match[1].trim());
     } else if (match[2]) {
       for (const part of match[2].split(',')) {
-        const clean = part.trim().split(/\s+as\s+/)[0]?.trim();
+        const clean = part.trim().split(/[ \t]+as[ \t]+/)[0]?.trim();
         if (clean) imports.add(clean);
       }
     }
@@ -381,7 +389,7 @@ export function parsePythonHints(snippet: string): { imports: string[]; pinHints
     const raw = match[1] ?? match[2] ?? match[3];
     if (raw) {
       const n = Number(raw);
-      if (Number.isInteger(n) && n >= 0 && n <= 40) {
+      if (Number.isInteger(n) && n >= 0 && n <= 48) {
         pinHints.add(n);
       }
     }

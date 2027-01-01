@@ -1780,6 +1780,7 @@ export const App: React.FC = () => {
             <Suspense fallback={null}>
             {codeView === 'blocks' ? (
               <ScratchBlocksStage
+                runtime={activeRuntime}
                 blocks={blocks}
                 onChangeBlocks={(next) => {
                   setBlocks(next);
@@ -1792,6 +1793,7 @@ export const App: React.FC = () => {
                 onRunBlocks={handleRunBlocks}
                 onStopBlocks={stopRunningBlocks}
                 onUploadMain={() => void handleUploadMain('main.py')}
+                onOpenCodeTab={() => setCodeView('python')}
               />
             ) : (
               <CodeStage

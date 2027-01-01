@@ -345,7 +345,7 @@ export const en = {
       'Click "Get API key" in the sidebar, then "Create API key" (free tier needs no credit card in supported regions).',
       'Check the rate limits and ensure no paid billing account is attached if you only want the free tier.',
       'Copy the key (starts with AIza...) and paste it above with sessionStorage selected.',
-      'Gemini 2.5 Flash supports direct browser requests and wiring photo analysis.',
+      'Gemini 3.5 Flash / Flash Lite supports direct browser requests and wiring photo analysis.',
     ],
   },
   legal: {

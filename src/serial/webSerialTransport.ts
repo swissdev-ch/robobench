@@ -148,16 +148,19 @@ export class WebSerialTransport implements MicroPythonTransport {
       }
     }
 
-    // Critical for Raspberry Pi Pico (RP2040 MicroPython USB CDC):
-    // MicroPython's TinyUSB CDC ignores host TX/RX until DTR is asserted.
-    // On ESP32/ESP8266 USB-UART auto-reset circuits, avoid pulsing RTS high.
+    // Critical for Raspberry Pi Pico (RP2040) & ESP32-S3 Native USB CDC:
+    // TinyUSB CDC ignores host TX/RX until DTR is asserted.
+    // On classic ESP32/ESP8266 USB-UART auto-reset circuits (CP2102/CH340), keep DTR/RTS low.
+    const isNativeUsbCdc =
+      board.mcuFamily === 'rp2040' ||
+      board.id === 'esp32-s3-devkit' ||
+      board.mcu.toLowerCase().includes('native usb');
+    const assertDtr =
+      isNativeUsbCdc || (board.mcuFamily !== 'esp32' && board.mcuFamily !== 'esp8266');
+
     if (typeof port.setSignals === 'function') {
       try {
-        if (board.mcuFamily === 'esp32' || board.mcuFamily === 'esp8266') {
-          await port.setSignals({ dataTerminalReady: false, requestToSend: false });
-        } else {
-          await port.setSignals({ dataTerminalReady: true, requestToSend: false });
-        }
+        await port.setSignals({ dataTerminalReady: assertDtr, requestToSend: false });
       } catch {
         // Some USB-UART bridges ignore setSignals
       }
@@ -181,7 +184,7 @@ export class WebSerialTransport implements MicroPythonTransport {
 
     this.callbacks.onConsole({
       kind: 'sys',
-      text: `Web Serial open (${vidStr}, 115200 baud, DTR=HIGH). Waking MicroPython REPL...`,
+      text: `Web Serial open (${vidStr}, 115200 baud, DTR=${assertDtr ? 'HIGH' : 'LOW'}). Waking MicroPython REPL...`,
     });
 
     // Give RP2040 USB CDC a brief settle moment, then send non-fatal wake/interrupt

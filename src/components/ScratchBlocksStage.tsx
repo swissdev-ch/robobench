@@ -25,9 +25,11 @@ import {
   type ScratchBlock,
   type ScratchBlockType,
 } from '../blocks/blockEngine';
+import type { BoardRuntime } from '../boards/types';
 import { useI18n } from '../i18n';
 
 interface ScratchBlocksStageProps {
+  runtime?: BoardRuntime;
   blocks: ScratchBlock[];
   onChangeBlocks: (next: ScratchBlock[]) => void;
   isActive: boolean;
@@ -37,6 +39,7 @@ interface ScratchBlocksStageProps {
   onRunBlocks: () => void;
   onStopBlocks: () => void;
   onUploadMain: () => void;
+  onOpenCodeTab?: () => void;
 }
 
 interface InsertTarget {
@@ -46,6 +49,7 @@ interface InsertTarget {
 }
 
 export const ScratchBlocksStage: React.FC<ScratchBlocksStageProps> = ({
+  runtime = 'micropython',
   blocks,
   onChangeBlocks,
   isActive,
@@ -55,9 +59,11 @@ export const ScratchBlocksStage: React.FC<ScratchBlocksStageProps> = ({
   onRunBlocks,
   onStopBlocks,
   onUploadMain,
+  onOpenCodeTab,
 }) => {
   const { locale, t } = useI18n();
   const isDe = locale === 'de';
+  const isArduino = runtime === 'arduino';
   const [selectedPreset, setSelectedPreset] = useState<'wro' | 'blink' | 'drive'>('wro');
   const [target, setTarget] = useState<InsertTarget>({
     parentId: null,
@@ -601,39 +607,52 @@ export const ScratchBlocksStage: React.FC<ScratchBlocksStageProps> = ({
         </div>
 
         <div className="flex-row" style={{ gap: 8 }}>
-          {isRunningBlocks ? (
-            <button type="button" className="btn btn-sm btn-danger" onClick={onStopBlocks}>
-              <Square size={11} />
-              <span>{t.blocks.stopBlocks}</span>
-            </button>
-          ) : (
+          {isArduino ? (
             <button
               type="button"
-              className="btn btn-sm btn-ok"
-              disabled={!isActive}
-              onClick={onRunBlocks}
-              title={
-                !isActive
-                  ? isDe
-                    ? 'Board verbinden oder Simulation starten'
-                    : 'Connect a board or start Simulation'
-                  : undefined
-              }
+              className="btn btn-sm btn-primary"
+              onClick={onOpenCodeTab}
             >
               <Play size={11} />
-              <span>{t.blocks.runBlocks}</span>
+              <span>{isDe ? 'Arduino C++ (.ino) anzeigen' : 'View Arduino C++ (.ino)'}</span>
             </button>
-          )}
+          ) : (
+            <>
+              {isRunningBlocks ? (
+                <button type="button" className="btn btn-sm btn-danger" onClick={onStopBlocks}>
+                  <Square size={11} />
+                  <span>{t.blocks.stopBlocks}</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="btn btn-sm btn-ok"
+                  disabled={!isActive}
+                  onClick={onRunBlocks}
+                  title={
+                    !isActive
+                      ? isDe
+                        ? 'Board verbinden oder Simulation starten'
+                        : 'Connect a board or start Simulation'
+                      : undefined
+                  }
+                >
+                  <Play size={11} />
+                  <span>{t.blocks.runBlocks}</span>
+                </button>
+              )}
 
-          <button
-            type="button"
-            className="btn btn-sm btn-primary"
-            disabled={!isActive || isUploading}
-            onClick={onUploadMain}
-          >
-            {isUploading ? <Loader2 size={12} className="icon-spin" /> : <Upload size={12} />}
-            <span>{t.programming.uploadMain}</span>
-          </button>
+              <button
+                type="button"
+                className="btn btn-sm btn-primary"
+                disabled={!isActive || isUploading}
+                onClick={onUploadMain}
+              >
+                {isUploading ? <Loader2 size={12} className="icon-spin" /> : <Upload size={12} />}
+                <span>{t.programming.uploadMain}</span>
+              </button>
+            </>
+          )}
         </div>
       </div>
 

@@ -107,7 +107,7 @@ export const EntryGate: React.FC<EntryGateProps> = ({ onOpenWorkbench, onOpenLeg
 
           <footer className="start-page-footer">
             <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-              {APP_CONFIG.contactBrand} · {APP_CONFIG.licenseName}
+              {APP_CONFIG.appName} v{APP_CONFIG.version} · {APP_CONFIG.contactBrand} · {APP_CONFIG.licenseName}
             </span>
             <div className="footer-links" style={{ flexWrap: 'wrap' }}>
               <a

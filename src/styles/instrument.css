@@ -83,18 +83,25 @@ body,
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 0 16px;
+  gap: 8px;
+  padding: 0 12px;
   background: var(--bg-panel);
   border-bottom: 1px solid var(--border-subtle);
   white-space: nowrap;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+.topbar::-webkit-scrollbar {
+  display: none;
 }
 
 .topbar-group {
   display: flex;
   align-items: center;
-  gap: 8px;
-  min-width: 0;
+  gap: 6px;
+  flex-shrink: 0;
 }
 
 .topbar .btn,
@@ -105,12 +112,15 @@ body,
 .start-page-topbar .seg-toggle {
   height: 32px;
   box-sizing: border-box;
+  flex-shrink: 0;
 }
 
 .topbar .btn-icon,
 .start-page-topbar .btn-icon {
   width: 32px;
+  min-width: 32px;
   height: 32px;
+  flex-shrink: 0;
 }
 
 .topbar .conn-indicator {
@@ -141,15 +151,36 @@ body,
   letter-spacing: -0.01em;
   color: var(--text-primary);
   margin-right: 4px;
+  flex-shrink: 0;
 }
 
 .topbar-gh-label {
   display: inline;
 }
 
-@media (max-width: 1120px) {
+@media (max-width: 1380px) {
   .topbar-gh-label {
     display: none;
+  }
+}
+
+@media (max-width: 1320px) {
+  .topbar .select {
+    max-width: 152px !important;
+  }
+  .topbar .btn:not(.btn-icon) {
+    padding: 0 9px;
+    gap: 5px;
+    font-size: 12px;
+  }
+}
+
+@media (max-width: 1120px) {
+  .brand-mark span {
+    display: none;
+  }
+  .topbar .select {
+    max-width: 132px !important;
   }
 }
 
@@ -1823,11 +1854,13 @@ input[type='radio'] {
    ================================ */
 .toast-host {
   position: fixed;
-  right: 16px;
-  bottom: 46px;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 48px;
   z-index: 130;
   display: flex;
   flex-direction: column;
+  align-items: center;
   gap: 8px;
   pointer-events: none;
   max-width: 340px;

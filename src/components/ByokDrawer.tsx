@@ -78,13 +78,13 @@ export const ByokDrawer: React.FC<ByokDrawerProps> = ({
           'gemini-4-neon',
           'gemini-4-carbon',
           'gemini-3.5-flash',
-          'gemini-2.5-flash',
+          'gemini-3.5-flash-lite',
         ]
       : draft.provider === 'openrouter'
         ? [
             'google/gemini-helium',
             'google/gemini-3.8-flash',
-            'google/gemini-2.5-flash',
+            'google/gemini-3.5-flash',
             'openai/gpt-4o-mini',
             'anthropic/claude-3.5-haiku',
           ]

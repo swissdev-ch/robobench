@@ -335,9 +335,9 @@ async function sendGeminiRequest(
     res = await executeForModel(primaryModel);
   }
 
-  // If the selected model is still overloaded (503), automatically fall back to gemini-2.5-flash once
-  if (!res.ok && res.status === 503 && primaryModel !== 'gemini-2.5-flash') {
-    const fallbackRes = await executeForModel('gemini-2.5-flash');
+  // If the selected model is still overloaded (503), automatically fall back to gemini-3.5-flash-lite once
+  if (!res.ok && res.status === 503 && primaryModel !== 'gemini-3.5-flash-lite') {
+    const fallbackRes = await executeForModel('gemini-3.5-flash-lite');
     if (fallbackRes.ok) {
       res = fallbackRes;
     }
@@ -667,6 +667,7 @@ Return ONLY valid JSON matching this exact schema (no markdown commentary outsid
 Rules:
 - Escape all newlines inside JSON string values as \\n (never emit raw unescaped line breaks or tabs inside JSON strings).
 - Never claim passive wiring is 100% certain; keep confidence realistic (0.35..0.88).
+- For RP2040 / Cytron Robo Pico I2C snippets, ALWAYS use \`machine.SoftI2C(sda=Pin(...), scl=Pin(...), freq=100000)\` (never hardware \`I2C(1, sda=Pin(6), scl=Pin(26))\` because GP6 and GP26 are both SDA pins on RP2040).
 - For EVERY sensor or breakout module that cannot be read or identified with high confidence (< 0.75 or unknown), you MUST add a helpful entry in "followUpQuestions" asking for the exact designation and giving a concrete "whereToLook" hint on the PCB/module.
 - Highlight wiring polarity risks, shared-pin conflicts (e.g. GP26), voltage level mismatches (3.3V vs 5V), or missing power rails in warnings.`;
 
@@ -891,10 +892,11 @@ export function buildRoboBenchSystemPrompt(ctx: RoboBenchDebugContext): string {
   - ESP32: I2C0=GPIO21/22, ADC1=GPIO32..35 (requires ADC.ATTN_11DB for 3.3V). ESP8266: 10-bit PWM (0..1023), ADC(0).
 
 ## Executable Workbench Actions (IMPORTANT!)
-You can directly propose workbench/console actions that RoboBench renders as 1-click buttons (or auto-runs for read-only scans when enabled). Whenever executing a scan, reading sensors, running a MicroPython diagnostic snippet, testing a motor/servo, or loading fixed code into the editor would help the user, include one or more fenced blocks using the EXACT tag \`robobench-action\`:
+You can directly propose workbench/console actions that RoboBench renders as 1-click buttons (or auto-runs for read-only scans when enabled). Whenever executing a scan, reading sensors, running a MicroPython diagnostic snippet, testing a motor/servo, or loading fixed code into the editor would help the user, include one or more fenced blocks using the EXACT tag \`robobench-action\`.
+CRITICAL: Write ALL action \`label\`, \`name\`, \`description\`, and control \`label\` strings strictly in ${ctx.locale === 'de' ? 'German (Deutsch)' : 'English'}!
 
 \`\`\`robobench-action
-{"action":"run_scan","label":"Hardware scannen"}
+{"action":"run_scan","label":"${ctx.locale === 'de' ? 'Hardware scannen' : 'Scan Hardware'}"}
 \`\`\`
 
 Supported actions:
@@ -905,13 +907,13 @@ Supported actions:
 \`\`\`robobench-action
 {
   "action": "create_custom_part",
-  "label": "Steuerung für DHT22 (GP4) erstellen",
+  "label": "${ctx.locale === 'de' ? 'Steuerung für DHT22 (GP4) erstellen' : 'Create DHT22 (GP4) control'}",
   "name": "DHT22 Temp/Humidity",
   "pins": "GP4",
   "kind": "sensor",
-  "description": "Reads temperature and humidity via MicroPython dht module.",
+  "description": "${ctx.locale === 'de' ? 'Liest Temperatur und Luftfeuchtigkeit über das MicroPython-dht-Modul.' : 'Reads temperature and humidity via MicroPython dht module.'}",
   "controls": [
-    {"id": "read-dht", "label": "Messwert lesen", "type": "read", "code": "import dht, machine\\nd = dht.DHT22(machine.Pin(4))\\nd.measure()\\nprint(f'{d.temperature():.1f} C / {d.humidity():.1f}%')"}
+    {"id": "read-dht", "label": "${ctx.locale === 'de' ? 'Messwert lesen' : 'Read value'}", "type": "read", "code": "import dht, machine\\nd = dht.DHT22(machine.Pin(4))\\nd.measure()\\nprint(f'{d.temperature():.1f} C / {d.humidity():.1f}%')"}
   ]
 }
 \`\`\`

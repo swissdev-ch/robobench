@@ -337,7 +337,13 @@ export const ScanAndAiStage: React.FC<ScanAndAiStageProps> = ({
                 <span className="section-title">{t.scan.i2cBusTitle}</span>
               </div>
               {i2cDevices.length === 0 ? (
-                <div className="empty-state">{t.scan.i2cEmpty}</div>
+                <div className="empty-state">
+                  {systemInfo
+                    ? isDe
+                      ? 'Beim letzten Scan wurden keine I2C-Geräte gefunden.'
+                      : 'No I2C devices detected in the last scan.'
+                    : t.scan.i2cEmpty}
+                </div>
               ) : (
                 <table className="data-table">
                   <thead>

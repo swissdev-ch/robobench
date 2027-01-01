@@ -528,17 +528,21 @@ export const HelpModal: React.FC<HelpModalProps> = ({
         </div>
 
         <div className="modal-footer" style={{ justifyContent: 'space-between' }}>
-          <button
-            type="button"
-            className="btn btn-ghost"
-            onClick={() => {
-              onClose();
-              onStartSimulate();
-            }}
-          >
-            <Play size={12} />
-            <span>{t.troubleshoot.useSimulator}</span>
-          </button>
+          {debugContext.connectionState !== 'simulated' ? (
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={() => {
+                onClose();
+                onStartSimulate();
+              }}
+            >
+              <Play size={12} />
+              <span>{t.troubleshoot.useSimulator}</span>
+            </button>
+          ) : (
+            <span />
+          )}
 
           <div className="flex-row">
             <button type="button" className="btn" onClick={onClose}>

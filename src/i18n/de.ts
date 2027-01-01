@@ -347,7 +347,7 @@ export const de: TranslationDict = {
       'Klicke links auf „Get API key“ und dann auf „Create API key“ (im Free Tier ist in unterstützten Regionen keine Kreditkarte nötig).',
       'Prüfe die Rate-Limits und stelle sicher, dass kein kostenpflichtiges Billing-Konto verknüpft ist, wenn du nur den Free Tier nutzen möchtest.',
       'Kopiere den Schlüssel (beginnt mit AIza...) und füge ihn oben mit aktiviertem sessionStorage ein.',
-      'Gemini 2.5 Flash unterstützt direkte Browser-Anfragen und Foto-Analysen.',
+      'Gemini 3.5 Flash / Flash Lite unterstützt direkte Browser-Anfragen und Foto-Analysen.',
     ],
   },
   legal: {

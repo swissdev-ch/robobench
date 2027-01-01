@@ -380,11 +380,14 @@ export class ArduinoBridgeTransport implements MicroPythonTransport {
   async readLiveSensors(cfg: LiveSensorProbeConfig): Promise<LiveSensorReadout> {
     const out: LiveSensorReadout = { buttons: {} };
     if (cfg.ultrasonic) {
-      const r = await this.sendBridgeCmd<{ cm: number | null }>(`ULTRA 7 4`, 1500);
+      const trig = cfg.ultrasonic.trig ?? 7;
+      const echo = cfg.ultrasonic.echo ?? 4;
+      const r = await this.sendBridgeCmd<{ cm: number | null }>(`ULTRA ${trig} ${echo}`, 1500);
       out.ultrasonicCm = r.cm;
     }
     if (cfg.reflectance) {
-      const r = await this.sendBridgeCmd<{ adc: number }>(`ADC 14`, 1500);
+      const adcPin = cfg.reflectance.adcPin ?? 14;
+      const r = await this.sendBridgeCmd<{ adc: number }>(`ADC ${adcPin}`, 1500);
       out.reflectanceAdc = r.adc;
     }
     return out;

@@ -97,7 +97,7 @@ export const ESP8266_NODEMCU_PROFILE: BoardProfile = {
   adcPins: [0],
   digitalPins: [0, 2, 4, 5, 12, 13, 14, 15],
   buttons: [{ id: 'BTN1', label: 'FLASH (GPIO0)', pin: 0, activeLow: true }],
-  buzzer: { pin: 16 },
+  buzzer: { pin: 0 },
 };
 
 export const ARDUINO_UNO_PROFILE: BoardProfile = {
@@ -113,11 +113,11 @@ export const ARDUINO_UNO_PROFILE: BoardProfile = {
     'Arduino Uno / Nano over USB Web Serial (115200 baud). Works immediately as a Serial Monitor + C++ (.ino) generator from Scratch Blocks/Rules, or flash RoboBench_Bridge.ino once for live motor, servo, I2C, and sensor control.',
   motors: [
     { id: 'M1', label: 'Motor 1 (PWM D5/D6)', pinA: 5, pinB: 6, pwmFreq: 490, verification: 'unverified' },
-    { id: 'M2', label: 'Motor 2 (PWM D9/D10)', pinA: 9, pinB: 10, pwmFreq: 490, verification: 'unverified' },
+    { id: 'M2', label: 'Motor 2 (PWM D3/D11)', pinA: 3, pinB: 11, pwmFreq: 490, verification: 'unverified' },
   ],
   servos: [
-    { id: 'S1', label: 'Servo 1 (D3)', pin: 3, minAngle: 0, maxAngle: 180, defaultAngle: 90, verification: 'unverified' },
-    { id: 'S2', label: 'Servo 2 (D11)', pin: 11, minAngle: 0, maxAngle: 180, defaultAngle: 90, verification: 'unverified' },
+    { id: 'S1', label: 'Servo 1 (D9)', pin: 9, minAngle: 0, maxAngle: 180, defaultAngle: 90, verification: 'unverified' },
+    { id: 'S2', label: 'Servo 2 (D10)', pin: 10, minAngle: 0, maxAngle: 180, defaultAngle: 90, verification: 'unverified' },
   ],
   grovePorts: [
     { id: 'I2C0', label: 'I2C (A4/A5)', pins: [18, 19], capabilities: ['I2C (Wire)', 'SDA/SCL'], verification: 'unverified' },
