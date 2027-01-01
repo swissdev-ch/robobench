@@ -165,12 +165,13 @@ function buildGeminiGenerationConfig(
   }
   if (includeThinkingCap) {
     const lower = model.toLowerCase();
-    // Gemini 2.5 models default to dynamic deep thinking which can take 40-90s on free tier.
-    // Disable thinking on 2.5-flash (0) or cap lightly on 2.5-pro (512) for fast 1-4s responses.
-    if (lower.includes('2.5') && lower.includes('flash')) {
-      cfg.thinkingConfig = { thinkingBudget: 0 };
-    } else if (lower.includes('2.5') && lower.includes('pro')) {
+    // Newer Gemini models (2.5 / 3.x / preview) default to deep internal thinking which can take
+    // 40-90s on free tier. Cap thinkingBudget for fast 1-4s interactive workbench responses;
+    // sendGeminiRequest automatically retries without thinkingConfig if a model rejects it.
+    if (lower.includes('pro')) {
       cfg.thinkingConfig = { thinkingBudget: 512 };
+    } else if (lower.includes('2.5') || lower.includes('3') || lower.includes('flash') || lower.includes('helium') || lower.includes('preview')) {
+      cfg.thinkingConfig = { thinkingBudget: 0 };
     }
   }
   return cfg;
@@ -361,6 +362,45 @@ export async function testByokConnection(
     latencyMs: Math.round(performance.now() - t0),
     reply: reply.slice(0, 60),
   };
+}
+
+export async function fetchAvailableModels(settings: ByokSettings): Promise<string[]> {
+  const base = settings.baseUrl.replace(/\/+$/, '');
+  if (settings.provider === 'gemini') {
+    if (!settings.apiKey.trim()) throw new Error('Enter your Google AI Studio API key first.');
+    const res = await fetchWithTimeout(
+      `${base}/models`,
+      {
+        method: 'GET',
+        headers: { 'x-goog-api-key': settings.apiKey.trim() },
+      },
+      12000
+    );
+    if (!res.ok) {
+      throw new Error(`Gemini Models ${parseProviderError(res.status, await res.text())}`);
+    }
+    const data = (await res.json()) as {
+      models?: Array<{ name?: string; supportedGenerationMethods?: string[] }>;
+    };
+    return (data.models ?? [])
+      .filter((m) => m.supportedGenerationMethods?.includes('generateContent'))
+      .map((m) => (m.name ?? '').replace(/^models\//, ''))
+      .filter((id) => id.startsWith('gemini-'))
+      .slice(0, 16);
+  }
+
+  // OpenAI-compatible /models
+  const headers: Record<string, string> = {};
+  if (settings.apiKey.trim()) headers.Authorization = `Bearer ${settings.apiKey.trim()}`;
+  const res = await fetchWithTimeout(`${base}/models`, { method: 'GET', headers }, 12000);
+  if (!res.ok) {
+    throw new Error(`Models ${parseProviderError(res.status, await res.text())}`);
+  }
+  const data = (await res.json()) as { data?: Array<{ id?: string }> };
+  return (data.data ?? [])
+    .map((m) => m.id ?? '')
+    .filter(Boolean)
+    .slice(0, 20);
 }
 
 function extractJsonBlock(raw: string): Record<string, unknown> {

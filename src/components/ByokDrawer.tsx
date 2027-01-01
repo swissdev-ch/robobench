@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Activity, AlertTriangle, Check, KeyRound, ShieldCheck, Trash2, X } from 'lucide-react';
-import { testByokConnection } from '../ai/byokClient';
+import { Activity, AlertTriangle, Check, KeyRound, RefreshCw, ShieldCheck, Trash2, X } from 'lucide-react';
+import { fetchAvailableModels, testByokConnection } from '../ai/byokClient';
 import {
   AI_PROVIDER_PRESETS,
   type AiProviderId,
@@ -29,6 +29,8 @@ export const ByokDrawer: React.FC<ByokDrawerProps> = ({
   const [savedFlag, setSavedFlag] = useState(false);
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState<{ ok: boolean; msg: string } | null>(null);
+  const [loadingModels, setLoadingModels] = useState(false);
+  const [availableModels, setAvailableModels] = useState<string[]>([]);
 
   useEffect(() => {
     if (open) {
@@ -40,6 +42,38 @@ export const ByokDrawer: React.FC<ByokDrawerProps> = ({
   if (!open) return null;
 
   const preset = AI_PROVIDER_PRESETS[draft.provider];
+  const quickModels =
+    draft.provider === 'gemini'
+      ? ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.5-pro', 'gemini-2.0-flash']
+      : draft.provider === 'openrouter'
+        ? ['google/gemini-2.5-flash', 'openai/gpt-4o-mini', 'anthropic/claude-3.5-haiku']
+        : [];
+
+  const handleFetchModels = async () => {
+    onSave(draft);
+    setLoadingModels(true);
+    setTestResult(null);
+    try {
+      const list = await fetchAvailableModels(draft);
+      setAvailableModels(list);
+      if (list.length > 0 && !list.includes(draft.model)) {
+        setTestResult({
+          ok: true,
+          msg:
+            locale === 'de'
+              ? `${list.length} verfügbare Modelle geladen — wähle eines unten aus.`
+              : `Loaded ${list.length} available models — pick one below.`,
+        });
+      }
+    } catch (err) {
+      setTestResult({
+        ok: false,
+        msg: err instanceof Error ? err.message : String(err),
+      });
+    } finally {
+      setLoadingModels(false);
+    }
+  };
 
   const handleProviderChange = (provider: AiProviderId) => {
     const p = AI_PROVIDER_PRESETS[provider];
@@ -129,12 +163,39 @@ export const ByokDrawer: React.FC<ByokDrawerProps> = ({
           </div>
 
           <div className="field-group">
-            <label className="field-label">{t.byok.model}</label>
+            <div className="flex-between">
+              <label className="field-label">{t.byok.model}</label>
+              <button
+                type="button"
+                className="btn btn-sm btn-ghost"
+                style={{ height: 20, fontSize: 10.5 }}
+                disabled={loadingModels || (preset.requiresKey && !draft.apiKey.trim())}
+                onClick={handleFetchModels}
+              >
+                <RefreshCw size={10} />
+                <span>{loadingModels ? '...' : locale === 'de' ? 'Modelle laden' : 'Fetch Models'}</span>
+              </button>
+            </div>
             <input
               className="input mono"
               value={draft.model}
               onChange={(e) => setDraft({ ...draft, model: e.target.value })}
             />
+            {(availableModels.length > 0 || quickModels.length > 0) && (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 2 }}>
+                {(availableModels.length > 0 ? availableModels : quickModels).slice(0, 8).map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    className={`btn btn-sm mono ${draft.model === m ? 'btn-active' : 'btn-ghost'}`}
+                    style={{ height: 22, fontSize: 10.5, padding: '0 6px' }}
+                    onClick={() => setDraft({ ...draft, model: m })}
+                  >
+                    {m}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
           <div className="notice-box" style={{ fontSize: 11.5 }}>
