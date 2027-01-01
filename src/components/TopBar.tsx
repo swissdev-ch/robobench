@@ -43,6 +43,7 @@ interface TopBarProps {
   onInspectFiles: () => void;
   onEmergencyStop: () => void;
   onSoftReset: () => void;
+  onOpenStartPage: () => void;
   onOpenWelcome: () => void;
   onStartTour: () => void;
   onOpenHelp: () => void;
@@ -69,6 +70,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   onInspectFiles,
   onEmergencyStop,
   onSoftReset,
+  onOpenStartPage,
   onOpenWelcome,
   onStartTour,
   onOpenHelp,
@@ -332,6 +334,18 @@ export const TopBar: React.FC<TopBarProps> = ({
                 <span>{t.connection.inspectFiles}</span>
               </button>
               <div className="menu-sep" />
+              <button
+                type="button"
+                className="menu-item"
+                role="menuitem"
+                onClick={() => {
+                  setMenuOpen(false);
+                  onOpenStartPage();
+                }}
+              >
+                <Cpu size={14} />
+                <span>{t.app.startPageLabel}</span>
+              </button>
               <button
                 type="button"
                 className="menu-item"

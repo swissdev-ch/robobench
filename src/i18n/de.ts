@@ -43,6 +43,13 @@ export const de: TranslationDict = {
     viewBlocks: 'Blöcke',
     viewPython: 'MicroPython',
     welcomeMenuLabel: 'Willkommen & Tour',
+    startPageLabel: 'Startseite',
+  },
+  mobile: {
+    title: 'Nicht für Smartphones optimiert',
+    body: 'Die RoboBench-Konsole ist für grössere Bildschirme und Desktop-Browser (Chrome / Edge) mit USB Web Serial ausgelegt. Auf Smartphones sind Bedienungselemente stark eingeschränkt und direkte USB-Board-Verbindungen werden mobil nicht unterstützt.',
+    backToStart: 'Zur Startseite',
+    continueAnyway: 'Trotzdem öffnen',
   },
   welcome: {
     greeting: 'Danke, dass du RoboBench besuchst.',
@@ -338,6 +345,7 @@ export const de: TranslationDict = {
   legal: {
     privacyLink: 'Datenschutz',
     imprintLink: 'Impressum & Lizenz',
+    reportBugLink: 'Bug melden',
     privacyTitle: 'Datenschutzhinweise (Schweizer DSG / DSGVO)',
     privacySections: [
       {
@@ -361,12 +369,12 @@ export const de: TranslationDict = {
     imprintOperator: 'Betreiber / Projekt',
     imprintContact: 'Kontakt-E-Mail',
     imprintRepo: 'Quellcode-Repository',
-    imprintLicenseHeading: 'Lizenz (CC BY-NC-SA 4.0)',
+    imprintLicenseHeading: 'Lizenz (GNU AGPLv3)',
     imprintLicenseBody:
-      'RoboBench ist Open Source für persönliche, schulische und nicht-kommerzielle Zwecke unter CC BY-NC-SA 4.0. Kopieren und Anpassen ist mit Namensnennung von SwissDev (swissdev.ch@gmail.com) und Weitergabe unter derselben Lizenz (ShareAlike) erlaubt. Eine kommerzielle Nutzung ist ohne schriftliche Zustimmung untersagt.',
-    imprintDisclaimerHeading: 'Hardware-Sicherheitshinweis',
+      'RoboBench ist freie Open-Source-Software unter der GNU Affero General Public License v3.0 (GNU AGPLv3). Nutzung, Anpassung und Weitergabe sind erlaubt – wer RoboBench verändert und weiterverbreitet oder im Web hostet, muss den gesamten geänderten Quellcode ebenfalls unter GNU AGPLv3 veröffentlichen und auf SwissDev (swissdev.ch@gmail.com) hinweisen.',
+    imprintDisclaimerHeading: 'Nutzungshinweis & Hardware-Haftungsausschluss',
     imprintDisclaimerBody:
-      'Das Ansteuern physischer Motoren, Servos und Elektronik birgt Risiken für Hardware und Umgebung. Prüfe vor Tests stets Steckerpolung, Stromversorgung und mechanische Freigängigkeit.',
+      'RoboBench wird ohne Gewähr („as is“) bereitgestellt. Das Ansteuern physischer Motoren, Servos und Elektronik birgt Risiken für Hardware und Umgebung — prüfe vor Tests stets Steckerpolung, Stromversorgung und mechanische Freigängigkeit. Optionale BYOK-API-Keys sowie etwaige Anbieter-Kosten liegen in eigener Verantwortung.',
   },
   troubleshoot: {
     title: 'USB-Verbindung — Fehlerbehebung',

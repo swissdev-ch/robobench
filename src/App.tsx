@@ -50,10 +50,12 @@ import { BoardManagerModal } from './components/BoardManagerModal';
 import { BottomBar } from './components/BottomBar';
 import { ByokDrawer } from './components/ByokDrawer';
 import { CodeStage } from './components/CodeStage';
+import { EntryGate } from './components/EntryGate';
 import { ErrorNotice } from './components/ErrorNotice';
 import { GuidedTour, type TourStepDef } from './components/GuidedTour';
 import { HelpModal } from './components/HelpModal';
 import { LegalModal, type LegalModalKind } from './components/LegalModal';
+import { MobileNoticeModal } from './components/MobileNoticeModal';
 import { OverviewContent } from './components/OverviewContent';
 import { PortRail, type BuiltinSensorId } from './components/PortRail';
 import { RealisticPartStage } from './components/RealisticPartStage';
@@ -93,6 +95,7 @@ type StageTab = 'hardware' | 'scan' | 'code' | 'overview';
 type HardwareViewMode = 'parts' | 'schematic';
 type CodeViewMode = 'blocks' | 'python';
 
+const ENTRY_STORAGE_KEY = 'robobench_entered_v1';
 const WELCOME_STORAGE_KEY = 'robobench_welcome_seen_v1';
 
 const EMPTY_REAL_TELEMETRY: LiveTelemetry = {
@@ -140,14 +143,40 @@ function readWelcomeSeen(): boolean {
   }
 }
 
+function detectSmartphone(): boolean {
+  if (typeof window === 'undefined') return false;
+  return window.matchMedia('(max-width: 767px)').matches;
+}
+
+function readInitialEntered(): boolean {
+  // Always show the mobile-optimized Start Page first on smartphones
+  if (detectSmartphone()) return false;
+  try {
+    return window.localStorage.getItem(ENTRY_STORAGE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
 export const App: React.FC = () => {
   const { locale, t } = useI18n();
   const serialCapability = useMemo(() => checkWebSerialCapability(), []);
   const webSerialAllowed = serialCapability.supported && serialCapability.secureContext;
 
-  // First-Visit Welcome Modal & Interactive Tour
+  // Start Page, Smartphone Detection, Welcome Modal & Interactive Tour
+  const [isSmartphone, setIsSmartphone] = useState<boolean>(() => detectSmartphone());
+  const [enteredWorkbench, setEnteredWorkbench] = useState<boolean>(() => readInitialEntered());
+  const [mobileNoticeDismissed, setMobileNoticeDismissed] = useState<boolean>(false);
   const [welcomeOpen, setWelcomeOpen] = useState<boolean>(() => !readWelcomeSeen());
   const [tourOpen, setTourOpen] = useState<boolean>(false);
+
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 767px)');
+    const onChange = (e: MediaQueryListEvent) => setIsSmartphone(e.matches);
+    setIsSmartphone(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
 
   // Toast Feedback Stack
   const [toasts, setToasts] = useState<ToastItem[]>([]);
@@ -1183,6 +1212,31 @@ export const App: React.FC = () => {
         : t.troubleshoot.errUnknown
     : null;
 
+  const handleOpenFromStart = async (startSimulated = false) => {
+    try {
+      window.localStorage.setItem(ENTRY_STORAGE_KEY, '1');
+    } catch {
+      // Ignore
+    }
+    setMobileNoticeDismissed(false);
+    setEnteredWorkbench(true);
+    setStageTab('hardware');
+    if (startSimulated && connectionState !== 'simulated') {
+      await handleToggleSimulate();
+    }
+  };
+
+  const showMobileNotice = enteredWorkbench && isSmartphone && !mobileNoticeDismissed;
+
+  if (!enteredWorkbench) {
+    return (
+      <>
+        <EntryGate onOpenWorkbench={(sim) => void handleOpenFromStart(sim)} onOpenLegal={setLegalModal} />
+        <LegalModal kind={legalModal} onClose={() => setLegalModal(null)} />
+      </>
+    );
+  }
+
   return (
     <div className="app-shell">
       <TopBar
@@ -1214,6 +1268,7 @@ export const App: React.FC = () => {
         onInspectFiles={handleInspectFiles}
         onEmergencyStop={handleEmergencyStop}
         onSoftReset={handleSoftReset}
+        onOpenStartPage={() => setEnteredWorkbench(false)}
         onOpenWelcome={() => setWelcomeOpen(true)}
         onStartTour={handleStartTour}
         onOpenHelp={() => setHelpOpen(true)}
@@ -1608,8 +1663,14 @@ export const App: React.FC = () => {
         onClose={() => setHelpOpen(false)}
       />
 
+      <MobileNoticeModal
+        open={showMobileNotice}
+        onBackToStart={() => setEnteredWorkbench(false)}
+        onContinue={() => setMobileNoticeDismissed(true)}
+      />
+
       <WelcomeModal
-        open={welcomeOpen}
+        open={welcomeOpen && !showMobileNotice}
         onStartTour={handleStartTour}
         onClose={handleCloseWelcome}
       />

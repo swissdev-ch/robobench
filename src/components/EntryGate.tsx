@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowRight, Cpu, Github, Play, Shield } from 'lucide-react';
+import { ArrowRight, Bug, Cpu, Github, Play } from 'lucide-react';
 import { APP_CONFIG } from '../config/constants';
 import { useI18n } from '../i18n';
 import type { LegalModalKind } from './LegalModal';
@@ -12,10 +12,11 @@ interface EntryGateProps {
 
 export const EntryGate: React.FC<EntryGateProps> = ({ onOpenWorkbench, onOpenLegal }) => {
   const { locale, setLocale, t } = useI18n();
+  const isDe = locale === 'de';
 
   return (
-    <div className="app-shell" style={{ overflowY: 'auto' }}>
-      <header className="topbar">
+    <div className="start-page-shell">
+      <header className="start-page-topbar">
         <div className="topbar-group">
           <div className="brand-mark">
             <Cpu size={16} color="#3B82F6" />
@@ -48,33 +49,30 @@ export const EntryGate: React.FC<EntryGateProps> = ({ onOpenWorkbench, onOpenLeg
             href={APP_CONFIG.repoUrl}
             target="_blank"
             rel="noopener noreferrer"
+            title={t.app.starOnGithub}
+            aria-label={t.app.starOnGithub}
           >
             <Github size={14} />
-            <span>{t.app.starOnGithub}</span>
+            <span className="start-gh-label">{t.app.starOnGithub}</span>
           </a>
         </div>
       </header>
 
-      <main className="stage-scroll">
-        <div className="stage-container" style={{ paddingTop: 18 }}>
-          <div className="part-stage-header">
-            <div>
-              <h1 className="part-stage-title" style={{ margin: 0, fontSize: 24 }}>
-                {APP_CONFIG.appName}
-              </h1>
-              <p className="part-stage-sub" style={{ maxWidth: 600 }}>
-                {t.app.entryTagline}
-              </p>
+      <main className="start-page-main">
+        <div className="start-page-inner">
+          <section className="start-hero">
+            <div className="start-hero-copy">
+              <h1 className="start-hero-title">{APP_CONFIG.appName}</h1>
+              <p className="start-hero-desc">{t.app.entryTagline}</p>
+              <div className="start-board-chips">
+                <span>Cytron Robo Pico</span>
+                <span>Raspberry Pi Pico</span>
+                <span>ESP32 / ESP8266</span>
+                <span>Arduino</span>
+              </div>
             </div>
-            <div className="flex-row" style={{ gap: 10 }}>
-              <button
-                type="button"
-                className="btn"
-                onClick={() => onOpenWorkbench(true)}
-              >
-                <Play size={13} />
-                <span>{t.app.openSimulated}</span>
-              </button>
+
+            <div className="start-hero-actions">
               <button
                 type="button"
                 className="btn btn-lg btn-primary"
@@ -83,25 +81,52 @@ export const EntryGate: React.FC<EntryGateProps> = ({ onOpenWorkbench, onOpenLeg
                 <span>{t.app.openWorkbench}</span>
                 <ArrowRight size={15} />
               </button>
+              <button
+                type="button"
+                className="btn btn-lg"
+                onClick={() => onOpenWorkbench(true)}
+              >
+                <Play size={14} />
+                <span>{t.app.openSimulated}</span>
+              </button>
             </div>
-          </div>
+          </section>
 
           <OverviewContent />
 
-          <div className="flex-between" style={{ paddingTop: 12, borderTop: '1px solid var(--border-subtle)' }}>
+          <div className="welcome-honest-box">
+            <p className="welcome-copy" style={{ color: 'var(--text-primary)' }}>
+              {t.welcome.soloDevNote}
+            </p>
+            <p className="welcome-copy" style={{ fontSize: 12 }}>
+              {isDe
+                ? 'Tipp: Für die direkte USB-Verbindung (Web Serial) wird ein Desktop-Browser wie Chrome oder Edge empfohlen.'
+                : 'Tip: Direct USB hardware connections (Web Serial) require a desktop Chromium browser such as Chrome or Edge.'}
+            </p>
+          </div>
+
+          <footer className="start-page-footer">
             <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
               {APP_CONFIG.contactBrand} · {APP_CONFIG.licenseName}
             </span>
-            <div className="footer-links">
+            <div className="footer-links" style={{ flexWrap: 'wrap' }}>
+              <a
+                className="footer-link"
+                href={`${APP_CONFIG.repoUrl}/issues/new/choose`}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <Bug size={11} />
+                <span>{t.legal.reportBugLink}</span>
+              </a>
               <button type="button" className="footer-link" onClick={() => onOpenLegal('privacy')}>
-                <Shield size={11} />
-                <span>{t.legal.privacyLink}</span>
+                {t.legal.privacyLink}
               </button>
               <button type="button" className="footer-link" onClick={() => onOpenLegal('imprint')}>
-                <span>{t.legal.imprintLink}</span>
+                {t.legal.imprintLink}
               </button>
             </div>
-          </div>
+          </footer>
         </div>
       </main>
     </div>

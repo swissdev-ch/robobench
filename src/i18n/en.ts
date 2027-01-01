@@ -41,6 +41,13 @@ export const en = {
     viewBlocks: 'Blocks',
     viewPython: 'MicroPython',
     welcomeMenuLabel: 'Welcome & Tour',
+    startPageLabel: 'Start Page',
+  },
+  mobile: {
+    title: 'Not optimized for smartphones',
+    body: 'The RoboBench workbench is designed for larger screens and desktop Chromium browsers (Chrome / Edge) with USB Web Serial support. On smartphones, controls may be cramped and direct USB hardware connections are not supported.',
+    backToStart: 'Back to Start Page',
+    continueAnyway: 'Open anyway',
   },
   welcome: {
     greeting: 'Thanks for visiting RoboBench.',
@@ -336,6 +343,7 @@ export const en = {
   legal: {
     privacyLink: 'Privacy',
     imprintLink: 'Imprint & License',
+    reportBugLink: 'Report Bug',
     privacyTitle: 'Privacy Notice (Swiss FADP / GDPR)',
     privacySections: [
       {
@@ -359,12 +367,12 @@ export const en = {
     imprintOperator: 'Maintainer / Brand',
     imprintContact: 'Contact Email',
     imprintRepo: 'Source Repository',
-    imprintLicenseHeading: 'License (CC BY-NC-SA 4.0)',
+    imprintLicenseHeading: 'License (GNU AGPLv3)',
     imprintLicenseBody:
-      'RoboBench is open-source for personal, educational, and non-commercial use under CC BY-NC-SA 4.0. Copying and adaptation are permitted with attribution to SwissDev (swissdev.ch@gmail.com) and ShareAlike under the same license. Commercial use is prohibited without prior written permission.',
-    imprintDisclaimerHeading: 'Hardware Safety Disclaimer',
+      'RoboBench is free open-source software licensed under the GNU Affero General Public License v3.0 (GNU AGPLv3). You may use, study, modify, and share it — if you modify RoboBench and host or distribute it, you must also publish your corresponding source code under GNU AGPLv3 with attribution to SwissDev (swissdev.ch@gmail.com).',
+    imprintDisclaimerHeading: 'Usage Note & Hardware Safety Disclaimer',
     imprintDisclaimerBody:
-      'Driving physical motors, servos, and electronics involves risk of mechanical or electrical damage. Always verify pin polarity, power rails, and keep hardware secured when running tests or code.',
+      'RoboBench is provided "as is" without warranty. Driving physical motors, servos, and electronics involves risk of mechanical or electrical damage — always verify wiring polarity, power rails, and keep hardware secured. Any optional BYOK AI API keys and resulting provider quotas/costs are your own responsibility.',
   },
   troubleshoot: {
     title: 'USB Connection Troubleshooting',

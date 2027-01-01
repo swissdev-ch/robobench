@@ -7,6 +7,6 @@ export const APP_CONFIG = {
   liveUrl: 'https://robobench.web.app',
   contactBrand: 'SwissDev',
   contactEmail: 'swissdev.ch@gmail.com',
-  licenseName: 'CC BY-NC-SA 4.0',
-  licenseUrl: 'https://creativecommons.org/licenses/by-nc-sa/4.0/',
+  licenseName: 'GNU AGPLv3',
+  licenseUrl: 'https://www.gnu.org/licenses/agpl-3.0.html',
 } as const;
