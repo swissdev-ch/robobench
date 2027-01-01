@@ -45,7 +45,7 @@ export const EntryGate: React.FC<EntryGateProps> = ({ onOpenWorkbench, onOpenLeg
             </button>
           </div>
           <a
-            className="btn btn-sm btn-ghost"
+            className="btn btn-ghost"
             href={APP_CONFIG.repoUrl}
             target="_blank"
             rel="noopener noreferrer"

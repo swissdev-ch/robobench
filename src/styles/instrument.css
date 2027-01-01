@@ -97,6 +97,33 @@ body,
   min-width: 0;
 }
 
+.topbar .btn,
+.topbar .select,
+.topbar .conn-indicator,
+.topbar .seg-toggle,
+.start-page-topbar .btn,
+.start-page-topbar .seg-toggle {
+  height: 32px;
+  box-sizing: border-box;
+}
+
+.topbar .btn-icon,
+.start-page-topbar .btn-icon {
+  width: 32px;
+  height: 32px;
+}
+
+.topbar .conn-indicator {
+  padding: 0 10px;
+}
+
+.topbar .seg-toggle button,
+.start-page-topbar .seg-toggle button {
+  height: 26px;
+  padding: 0 9px;
+  font-size: 12px;
+}
+
 .topbar-divider {
   width: 1px;
   height: 18px;
