@@ -207,8 +207,8 @@ export const RulesDrawer: React.FC<RulesDrawerProps> = ({
             <div className="empty-state" style={{ flexDirection: 'column', alignItems: 'flex-start' }}>
               <span>
                 {isDe
-                  ? 'Noch keine Regeln vorhanden. Füge eine Regel hinzu oder lade die WRO-Vorlage.'
-                  : 'No rules yet. Add a rule or load the WRO starter preset.'}
+                  ? 'Noch keine Regeln vorhanden. Füge eine Regel hinzu oder lade die Standard-Vorlage.'
+                  : 'No rules yet. Add a rule or load the starter preset.'}
               </span>
               <div className="flex-row" style={{ gap: 6 }}>
                 <button type="button" className="btn btn-sm btn-primary" onClick={addRule}>

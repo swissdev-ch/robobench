@@ -56,7 +56,7 @@ import config
 import config
 from sensors import UltrasonicSensor, ColorSensorVEML6040, ReflectanceSensor
 from motors import Motor, Servo
-print("RoboBench WRO Test Loop ready")`,
+print("RoboBench Sensor Test Loop ready")`,
   },
 ];
 
