@@ -484,8 +484,8 @@ export const AiChatDrawer: React.FC<AiChatDrawerProps> = ({
             onPaste={handlePaste}
             placeholder={
               isDe
-                ? 'Frage stellen oder Foto einfügen... (Enter = Senden, Shift+Enter = Umbruch)'
-                : 'Ask a question or paste a photo... (Enter = Send, Shift+Enter = New line)'
+                ? 'Frage stellen oder Foto posten...'
+                : 'Ask a question or post a photo...'
             }
           />
 
