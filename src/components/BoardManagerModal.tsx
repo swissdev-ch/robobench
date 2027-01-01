@@ -179,12 +179,55 @@ export const BoardManagerModal: React.FC<BoardManagerModalProps> = ({
     reader.onload = () => {
       try {
         const parsed = JSON.parse(String(reader.result)) as BoardProfile;
-        if (parsed.name && Array.isArray(parsed.motors)) {
+        const cleanStr = (v: unknown, fb: string) =>
+          typeof v === 'string' ? v.replace(/[\r\n]+/g, ' ').trim().slice(0, 120) || fb : fb;
+        const validPin = (n: unknown, fb: number) =>
+          typeof n === 'number' && Number.isInteger(n) && n >= 0 && n <= 48 ? n : fb;
+
+        if (parsed && typeof parsed === 'object' && typeof parsed.name === 'string' && Array.isArray(parsed.motors)) {
           const imported: BoardProfile = {
-            ...parsed,
+            ...createBlankCustomBoard(cleanStr(parsed.name, 'Imported Board')),
             id: `custom-${Date.now().toString(36)}`,
+            name: cleanStr(parsed.name, 'Imported Board'),
+            mcu: cleanStr(parsed.mcu, 'RP2040 / Custom'),
+            description: cleanStr(parsed.description, 'Imported board profile'),
             kind: 'custom',
             layoutKind: 'generic-grid',
+            motors: parsed.motors.slice(0, 8).map((m, idx) => ({
+              id: cleanStr(m?.id, `M${idx + 1}`).slice(0, 16),
+              label: cleanStr(m?.label, `Motor M${idx + 1}`),
+              pinA: validPin(m?.pinA, 8),
+              pinB: validPin(m?.pinB, 9),
+              pwmFreq:
+                typeof m?.pwmFreq === 'number' && Number.isFinite(m.pwmFreq) && m.pwmFreq >= 50 && m.pwmFreq <= 50000
+                  ? Math.round(m.pwmFreq)
+                  : 1000,
+              verification: 'unverified' as const,
+            })),
+            servos: Array.isArray(parsed.servos)
+              ? parsed.servos.slice(0, 8).map((s, idx) => ({
+                  id: cleanStr(s?.id, `S${idx + 1}`).slice(0, 16),
+                  label: cleanStr(s?.label, `Servo S${idx + 1}`),
+                  pin: validPin(s?.pin, 15),
+                  minAngle: 0,
+                  maxAngle: 180,
+                  defaultAngle: 90,
+                  verification: 'unverified' as const,
+                }))
+              : [],
+            i2cBuses: Array.isArray(parsed.i2cBuses)
+              ? parsed.i2cBuses.slice(0, 6).map((b, idx) => ({
+                  id: cleanStr(b?.id, `i2c${idx}`).slice(0, 16),
+                  label: cleanStr(b?.label, `I2C ${idx}`),
+                  sda: validPin(b?.sda, 4),
+                  scl: validPin(b?.scl, 5),
+                  soft: Boolean(b?.soft ?? true),
+                  freq: 100000,
+                }))
+              : [],
+            adcPins: Array.isArray(parsed.adcPins)
+              ? parsed.adcPins.filter((n): n is number => Number.isInteger(n) && n >= 0 && n <= 48).slice(0, 16)
+              : [],
           };
           onSaveCustomBoard(imported);
           onSelectBoard(imported.id);
