@@ -32,7 +32,7 @@ Passive sensors and actuators (DC motors, servos, HC-SR04 ultrasonic, analog lin
 
 ### 3. Rules Mode, MicroPython IDE & Simulated Pico Mode
 - **Rules Mode**: Visual `IF … THEN … ELSE …` builder that syncs cleanly into standalone MicroPython `main.py` (with an explicit **Detach & Edit Manually** lock so hand edits are never overwritten).
-- **Simulated Pico Mode**: Multi-scenario virtual bench (`Cytron Robo Pico WRO Kit` + `Generic RP2040`) with interactive virtual sensors and a live simulated rule execution loop so every UI flow works without hardware.
+- **Simulated Pico Mode**: Multi-scenario virtual bench (`Cytron Robo Pico Sensor Kit` + `Generic RP2040`) with interactive virtual sensors and a live simulated rule execution loop so every UI flow works without hardware.
 
 ---
 
