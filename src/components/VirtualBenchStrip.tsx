@@ -107,8 +107,11 @@ export const VirtualBenchStrip: React.FC<VirtualBenchStripProps> = ({
             value={telemetry.reflectanceAdc}
             onChange={(e) => onUpdateSensor({ reflectanceAdc: Number(e.target.value) })}
           />
-          <span className="mono" style={{ minWidth: 32, color: telemetry.reflectanceIsBlack ? '#F59E0B' : 'var(--text-muted)' }}>
-            {telemetry.reflectanceIsBlack ? 'BLK' : 'WHT'}
+          <span
+            className="mono"
+            style={{ minWidth: 46, color: telemetry.reflectanceIsBlack ? '#F59E0B' : 'var(--text-secondary)' }}
+          >
+            {telemetry.reflectanceIsBlack ? t.sim.blackDetected : t.sim.whiteDetected}
           </span>
         </span>
 

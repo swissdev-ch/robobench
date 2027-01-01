@@ -26,8 +26,8 @@ export const BoardDiagram: React.FC<BoardDiagramProps> = ({
     return (
       <div className="part-canvas-frame">
         <svg viewBox="0 0 640 240" className="schematic-svg-large" role="img" aria-label={board.name}>
-          <rect x="4" y="4" width="632" height="232" rx="2" fill="#000000" stroke="#1E2530" />
-          <rect x="236" y="44" width="168" height="152" rx="2" fill="#0A0D12" stroke="#2C3545" />
+          <rect x="4" y="4" width="632" height="232" rx="4" fill="#080B10" stroke="#212937" />
+          <rect x="236" y="44" width="168" height="152" rx="4" fill="#11161F" stroke="#313D50" />
           <text x="320" y="96" textAnchor="middle" fill="#E6EBF2" fontSize="12" fontFamily="var(--font-mono)" fontWeight="600">
             {board.name.slice(0, 20)}
           </text>
@@ -110,7 +110,7 @@ export const BoardDiagram: React.FC<BoardDiagramProps> = ({
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       <div className="part-canvas-frame">
         <svg viewBox="0 0 640 264" className="schematic-svg-large" role="img" aria-label="Cytron Robo Pico Schematic">
-          <rect x="4" y="4" width="632" height="256" rx="3" fill="#000000" stroke="#1E2530" />
+          <rect x="4" y="4" width="632" height="256" rx="4" fill="#080B10" stroke="#212937" />
 
           {/* Left Column: Grove 2..7 + Signal Traces */}
           {leftGroves.map((g, i) => {

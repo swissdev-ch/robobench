@@ -112,12 +112,13 @@ export function matchKnownI2CDevice(
   sda: number,
   scl: number,
   whoAmI?: Record<string, string>
-): { knownName: string | null; category: string; driverSnippet: string } {
+): { knownName: string | null; category: string; driverSnippet: string; whoAmIMatched: boolean | null } {
   const hexAddr = `0x${address.toString(16).toUpperCase().padStart(2, '0')}`;
   const matches = I2C_KNOWN_REGISTRY.filter((entry) => entry.addresses.includes(address));
 
   if (matches.length > 0) {
     let best = matches[0]!;
+    let whoAmIMatched: boolean | null = null;
     if (whoAmI) {
       const exact = matches.find((m) => {
         if (m.whoAmIReg === undefined || !m.whoAmIExpected) return false;
@@ -127,12 +128,22 @@ export function matchKnownI2CDevice(
         const parsed = parseInt(raw, 16);
         return m.whoAmIExpected.includes(parsed);
       });
-      if (exact) best = exact;
+      if (exact) {
+        best = exact;
+        whoAmIMatched = true;
+      } else if (best.whoAmIReg !== undefined && best.whoAmIExpected) {
+        const regHex = `0x${best.whoAmIReg.toString(16).toUpperCase().padStart(2, '0')}`;
+        const raw = whoAmI[regHex];
+        if (raw !== undefined) {
+          whoAmIMatched = best.whoAmIExpected.includes(parseInt(raw, 16));
+        }
+      }
     }
 
     return {
       knownName: best.name,
       category: best.category,
+      whoAmIMatched,
       driverSnippet: best.driverTemplate
         .replaceAll('{SDA}', String(sda))
         .replaceAll('{SCL}', String(scl))
@@ -143,6 +154,7 @@ export function matchKnownI2CDevice(
   return {
     knownName: null,
     category: 'Unknown',
+    whoAmIMatched: null,
     driverSnippet: `# Safe diagnostic probe for unknown I2C device @ ${hexAddr}
 from machine import Pin, SoftI2C
 

@@ -1,5 +1,15 @@
 import React, { useEffect, useState } from 'react';
-import { Activity, AlertTriangle, Check, KeyRound, RefreshCw, ShieldCheck, Trash2, X } from 'lucide-react';
+import {
+  Activity,
+  AlertTriangle,
+  Check,
+  KeyRound,
+  Loader2,
+  RefreshCw,
+  ShieldCheck,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { fetchAvailableModels, testByokConnection } from '../ai/byokClient';
 import {
   AI_PROVIDER_PRESETS,
@@ -8,12 +18,14 @@ import {
   type KeyStorageMode,
 } from '../ai/providers';
 import { useI18n } from '../i18n';
+import { ErrorNotice } from './ErrorNotice';
 
 interface ByokDrawerProps {
   open: boolean;
   settings: ByokSettings;
   onSave: (next: ByokSettings) => void;
   onClearKey: () => void;
+  onNotify: (text: string, tone?: 'ok' | 'info' | 'warn' | 'err') => void;
   onClose: () => void;
 }
 
@@ -22,13 +34,19 @@ export const ByokDrawer: React.FC<ByokDrawerProps> = ({
   settings,
   onSave,
   onClearKey,
+  onNotify,
   onClose,
 }) => {
   const { locale, t } = useI18n();
+  const isDe = locale === 'de';
   const [draft, setDraft] = useState<ByokSettings>(settings);
   const [savedFlag, setSavedFlag] = useState(false);
   const [testing, setTesting] = useState(false);
-  const [testResult, setTestResult] = useState<{ ok: boolean; msg: string } | null>(null);
+  const [testResult, setTestResult] = useState<{
+    ok: boolean;
+    summary: string;
+    details?: string;
+  } | null>(null);
   const [loadingModels, setLoadingModels] = useState(false);
   const [availableModels, setAvailableModels] = useState<string[]>([]);
 
@@ -38,6 +56,15 @@ export const ByokDrawer: React.FC<ByokDrawerProps> = ({
       setTestResult(null);
     }
   }, [open, settings]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
 
   if (!open) return null;
 
@@ -59,16 +86,16 @@ export const ByokDrawer: React.FC<ByokDrawerProps> = ({
       if (list.length > 0 && !list.includes(draft.model)) {
         setTestResult({
           ok: true,
-          msg:
-            locale === 'de'
-              ? `${list.length} verfügbare Modelle geladen — wähle eines unten aus.`
-              : `Loaded ${list.length} available models — pick one below.`,
+          summary: isDe
+            ? `${list.length} Modelle geladen — wähle unten eines aus.`
+            : `Loaded ${list.length} available models — pick one below.`,
         });
       }
     } catch (err) {
       setTestResult({
         ok: false,
-        msg: err instanceof Error ? err.message : String(err),
+        summary: isDe ? 'Modelle konnten nicht geladen werden.' : 'Failed to fetch models.',
+        details: err instanceof Error ? err.message : String(err),
       });
     } finally {
       setLoadingModels(false);
@@ -90,7 +117,8 @@ export const ByokDrawer: React.FC<ByokDrawerProps> = ({
   const handleSave = () => {
     onSave(draft);
     setSavedFlag(true);
-    setTimeout(() => setSavedFlag(false), 1800);
+    onNotify(t.feedback.saved, 'ok');
+    window.setTimeout(() => setSavedFlag(false), 1800);
   };
 
   const handleTest = async () => {
@@ -101,12 +129,13 @@ export const ByokDrawer: React.FC<ByokDrawerProps> = ({
       const res = await testByokConnection(draft);
       setTestResult({
         ok: true,
-        msg: `OK (${res.latencyMs} ms) — ${draft.model}`,
+        summary: `${draft.model} — ${isDe ? 'Verbindung ok' : 'Connected'} (${res.latencyMs} ms)`,
       });
     } catch (err) {
       setTestResult({
         ok: false,
-        msg: err instanceof Error ? err.message : String(err),
+        summary: isDe ? 'API-Verbindung fehlgeschlagen.' : 'API connection failed.',
+        details: err instanceof Error ? err.message : String(err),
       });
     } finally {
       setTesting(false);
@@ -117,17 +146,29 @@ export const ByokDrawer: React.FC<ByokDrawerProps> = ({
     setDraft((prev) => ({ ...prev, apiKey: '' }));
     setTestResult(null);
     onClearKey();
+    onNotify(isDe ? 'API-Key entfernt' : 'API key cleared', 'info');
   };
 
   return (
     <div className="overlay overlay-drawer" onClick={onClose}>
-      <aside className="drawer-box" onClick={(e) => e.stopPropagation()} aria-label={t.byok.drawerTitle}>
+      <aside
+        className="drawer-box"
+        role="dialog"
+        aria-modal="true"
+        onClick={(e) => e.stopPropagation()}
+        aria-label={t.byok.drawerTitle}
+      >
         <div className="modal-header">
           <div className="flex-row">
             <KeyRound size={15} color="#60A5FA" />
             <strong>{t.byok.drawerTitle}</strong>
           </div>
-          <button className="btn btn-icon-sm btn-ghost" onClick={onClose} aria-label="Close">
+          <button
+            type="button"
+            className="btn btn-icon-sm btn-ghost"
+            onClick={onClose}
+            aria-label={t.boards.close}
+          >
             <X size={14} />
           </button>
         </div>
@@ -168,12 +209,16 @@ export const ByokDrawer: React.FC<ByokDrawerProps> = ({
               <button
                 type="button"
                 className="btn btn-sm btn-ghost"
-                style={{ height: 20, fontSize: 10.5 }}
+                style={{ height: 22, fontSize: 11 }}
                 disabled={loadingModels || (preset.requiresKey && !draft.apiKey.trim())}
-                onClick={handleFetchModels}
+                onClick={() => void handleFetchModels()}
               >
-                <RefreshCw size={10} />
-                <span>{loadingModels ? '...' : locale === 'de' ? 'Modelle laden' : 'Fetch Models'}</span>
+                {loadingModels ? (
+                  <Loader2 size={11} className="icon-spin" />
+                ) : (
+                  <RefreshCw size={11} />
+                )}
+                <span>{isDe ? 'Modelle laden' : 'Fetch Models'}</span>
               </button>
             </div>
             <input
@@ -182,13 +227,13 @@ export const ByokDrawer: React.FC<ByokDrawerProps> = ({
               onChange={(e) => setDraft({ ...draft, model: e.target.value })}
             />
             {(availableModels.length > 0 || quickModels.length > 0) && (
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 2 }}>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginTop: 3 }}>
                 {(availableModels.length > 0 ? availableModels : quickModels).slice(0, 8).map((m) => (
                   <button
                     key={m}
                     type="button"
                     className={`btn btn-sm mono ${draft.model === m ? 'btn-active' : 'btn-ghost'}`}
-                    style={{ height: 22, fontSize: 10.5, padding: '0 6px' }}
+                    style={{ height: 24, fontSize: 11, padding: '0 7px' }}
                     onClick={() => setDraft({ ...draft, model: m })}
                   >
                     {m}
@@ -198,13 +243,13 @@ export const ByokDrawer: React.FC<ByokDrawerProps> = ({
             )}
           </div>
 
-          <div className="notice-box" style={{ fontSize: 11.5 }}>
+          <div className="notice-box" style={{ fontSize: 12 }}>
             <div>
               <strong>{t.byok.authFormat}:</strong> <span className="mono">{preset.authFormat}</span>
             </div>
             <div style={{ marginTop: 4 }}>
               <strong>{t.byok.corsNote}:</strong>{' '}
-              {locale === 'de' ? preset.corsNoteDe : preset.corsNoteEn}
+              {isDe ? preset.corsNoteDe : preset.corsNoteEn}
             </div>
           </div>
 
@@ -219,25 +264,29 @@ export const ByokDrawer: React.FC<ByokDrawerProps> = ({
               value={draft.apiKey}
               onChange={(e) => setDraft({ ...draft, apiKey: e.target.value })}
             />
-            <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>{t.byok.budgetReminder}</span>
+            <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+              {t.byok.budgetReminder}
+            </span>
           </div>
 
           <div className="flex-row" style={{ gap: 8 }}>
             <button
+              type="button"
               className="btn btn-sm"
               disabled={testing || (preset.requiresKey && !draft.apiKey.trim())}
-              onClick={handleTest}
+              onClick={() => void handleTest()}
             >
-              <Activity size={12} />
-              <span>{testing ? '...' : locale === 'de' ? 'API-Verbindung testen' : 'Test API Connection'}</span>
+              {testing ? <Loader2 size={12} className="icon-spin" /> : <Activity size={12} />}
+              <span>{isDe ? 'API-Verbindung testen' : 'Test API Connection'}</span>
             </button>
           </div>
 
-          {testResult && (
-            <div className={`notice-box ${testResult.ok ? 'info' : 'warn'}`} style={{ fontSize: 11.5 }}>
-              <span className="mono">{testResult.msg}</span>
-            </div>
-          )}
+          {testResult &&
+            (testResult.ok ? (
+              <div className="notice-box info">{testResult.summary}</div>
+            ) : (
+              <ErrorNotice summary={testResult.summary} details={testResult.details} />
+            ))}
 
           <div className="field-group">
             <label className="field-label">{t.byok.storageMode}</label>
@@ -268,9 +317,8 @@ export const ByokDrawer: React.FC<ByokDrawerProps> = ({
             </div>
           )}
 
-          {/* Free Google AI Studio Guide */}
-          <div style={{ borderTop: '1px solid var(--border-subtle)', paddingTop: 10 }}>
-            <div className="field-label" style={{ color: 'var(--accent-bright)', marginBottom: 6 }}>
+          <div style={{ borderTop: '1px solid var(--border-subtle)', paddingTop: 12 }}>
+            <div style={{ fontWeight: 600, fontSize: 12.5, color: 'var(--accent-bright)', marginBottom: 6 }}>
               {t.byok.guideTitle}
             </div>
             <ol
@@ -292,17 +340,17 @@ export const ByokDrawer: React.FC<ByokDrawerProps> = ({
         </div>
 
         <div className="modal-footer" style={{ justifyContent: 'space-between' }}>
-          <button className="btn" onClick={handleClear}>
+          <button type="button" className="btn" onClick={handleClear}>
             <Trash2 size={12} />
             <span>{t.byok.clearKey}</span>
           </button>
           <div className="flex-row">
             {savedFlag && (
               <span className="badge badge-confirmed">
-                <Check size={10} /> {t.byok.savedBadge}
+                <Check size={11} /> {t.byok.savedBadge}
               </span>
             )}
-            <button className="btn btn-primary" onClick={handleSave}>
+            <button type="button" className="btn btn-primary" onClick={handleSave}>
               <span>{t.byok.saveSettings}</span>
             </button>
           </div>

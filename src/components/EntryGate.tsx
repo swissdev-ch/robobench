@@ -14,11 +14,11 @@ export const EntryGate: React.FC<EntryGateProps> = ({ onOpenWorkbench, onOpenLeg
   const { locale, setLocale, t } = useI18n();
 
   return (
-    <div className="entry-gate-shell">
+    <div className="app-shell" style={{ overflowY: 'auto' }}>
       <header className="topbar">
         <div className="topbar-group">
           <div className="brand-mark">
-            <Cpu size={15} color="#3B82F6" />
+            <Cpu size={16} color="#3B82F6" />
             <span>{APP_CONFIG.appName}</span>
           </div>
           <span className="mono" style={{ fontSize: 11, color: 'var(--text-muted)' }}>
@@ -49,21 +49,37 @@ export const EntryGate: React.FC<EntryGateProps> = ({ onOpenWorkbench, onOpenLeg
             target="_blank"
             rel="noopener noreferrer"
           >
-            <Github size={13} />
+            <Github size={14} />
             <span>{t.app.starOnGithub}</span>
           </a>
         </div>
       </header>
 
-      <main className="entry-gate-main">
-        <div className="entry-gate-inner">
-          <div className="entry-header">
+      <main className="stage-scroll">
+        <div className="stage-container" style={{ paddingTop: 18 }}>
+          <div className="part-stage-header">
             <div>
-              <h1 className="entry-title">{APP_CONFIG.appName}</h1>
-              <p className="entry-subtitle">{t.app.entryTagline}</p>
+              <h1 className="part-stage-title" style={{ margin: 0, fontSize: 24 }}>
+                {APP_CONFIG.appName}
+              </h1>
+              <p className="part-stage-sub" style={{ maxWidth: 600 }}>
+                {t.app.entryTagline}
+              </p>
             </div>
             <div className="flex-row" style={{ gap: 10 }}>
-              <button className="btn btn-lg btn-primary" onClick={() => onOpenWorkbench(false)}>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => onOpenWorkbench(true)}
+              >
+                <Play size={13} />
+                <span>{t.app.openSimulated}</span>
+              </button>
+              <button
+                type="button"
+                className="btn btn-lg btn-primary"
+                onClick={() => onOpenWorkbench(false)}
+              >
                 <span>{t.app.openWorkbench}</span>
                 <ArrowRight size={15} />
               </button>
@@ -72,29 +88,18 @@ export const EntryGate: React.FC<EntryGateProps> = ({ onOpenWorkbench, onOpenLeg
 
           <OverviewContent />
 
-          <div className="entry-cta-row">
-            <button className="btn btn-ghost" onClick={() => onOpenWorkbench(true)}>
-              <Play size={13} />
-              <span>{t.app.openSimulated}</span>
-            </button>
-
+          <div className="flex-between" style={{ paddingTop: 12, borderTop: '1px solid var(--border-subtle)' }}>
+            <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+              {APP_CONFIG.contactBrand} · {APP_CONFIG.licenseName}
+            </span>
             <div className="footer-links">
-              <button className="footer-link" onClick={() => onOpenLegal('privacy')}>
+              <button type="button" className="footer-link" onClick={() => onOpenLegal('privacy')}>
                 <Shield size={11} />
                 <span>{t.legal.privacyLink}</span>
               </button>
-              <button className="footer-link" onClick={() => onOpenLegal('imprint')}>
+              <button type="button" className="footer-link" onClick={() => onOpenLegal('imprint')}>
                 <span>{t.legal.imprintLink}</span>
               </button>
-              <a
-                className="footer-link"
-                href={APP_CONFIG.repoUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                <Github size={11} />
-                <span>{t.app.starOnGithub}</span>
-              </a>
             </div>
           </div>
         </div>

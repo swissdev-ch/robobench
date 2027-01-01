@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
+  Loader2,
   Play,
   Plus,
   Square,
@@ -31,6 +32,7 @@ interface ScratchBlocksStageProps {
   onChangeBlocks: (next: ScratchBlock[]) => void;
   isActive: boolean;
   isRunningBlocks: boolean;
+  isUploading: boolean;
   activeBlockId: string | null;
   onRunBlocks: () => void;
   onStopBlocks: () => void;
@@ -48,22 +50,36 @@ export const ScratchBlocksStage: React.FC<ScratchBlocksStageProps> = ({
   onChangeBlocks,
   isActive,
   isRunningBlocks,
+  isUploading,
   activeBlockId,
   onRunBlocks,
   onStopBlocks,
   onUploadMain,
 }) => {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
+  const isDe = locale === 'de';
+  const [selectedPreset, setSelectedPreset] = useState<'wro' | 'blink' | 'drive'>('wro');
   const [target, setTarget] = useState<InsertTarget>({
     parentId: null,
     slot: 'children',
     label: t.blocks.hatTitle,
   });
 
+  const applyPreset = (preset: 'wro' | 'blink' | 'drive') => {
+    setSelectedPreset(preset);
+    const next =
+      preset === 'blink'
+        ? createBlinkPresetBlocks()
+        : preset === 'drive'
+          ? createDrivePresetBlocks()
+          : createWroPresetBlocks();
+    onChangeBlocks(next);
+    setTarget({ parentId: null, slot: 'children', label: t.blocks.hatTitle });
+  };
+
   const snapBlock = (type: ScratchBlockType, withElse = false) => {
     const newBlk = createScratchBlock(type, withElse);
     onChangeBlocks(appendBlockToTree(blocks, target.parentId, target.slot, newBlk));
-    // If user added a container block, automatically target its inner slot for effortless chaining
     if (newBlk.type === 'forever' || newBlk.type === 'repeat') {
       setTarget({
         parentId: newBlk.id,
@@ -113,11 +129,11 @@ export const ScratchBlocksStage: React.FC<ScratchBlocksStageProps> = ({
             <input
               className="scratch-inline-input mono"
               type="number"
-              style={{ width: 46 }}
+              style={{ width: 48 }}
               value={cond.value}
               onChange={(e) => onChange({ ...cond, value: e.target.value })}
             />
-            <span className="mono" style={{ fontSize: 10.5, opacity: 0.75 }}>
+            <span className="mono" style={{ fontSize: 11, opacity: 0.78 }}>
               cm
             </span>
           </>
@@ -165,26 +181,29 @@ export const ScratchBlocksStage: React.FC<ScratchBlocksStageProps> = ({
       <button
         type="button"
         className="btn btn-icon-sm btn-ghost"
+        title={isDe ? 'Nach oben' : 'Move up'}
         onClick={(e) => {
           e.stopPropagation();
           onChangeBlocks(moveBlockInTree(blocks, blk.id, -1));
         }}
       >
-        <ArrowUp size={10} />
+        <ArrowUp size={11} />
       </button>
       <button
         type="button"
         className="btn btn-icon-sm btn-ghost"
+        title={isDe ? 'Nach unten' : 'Move down'}
         onClick={(e) => {
           e.stopPropagation();
           onChangeBlocks(moveBlockInTree(blocks, blk.id, 1));
         }}
       >
-        <ArrowDown size={10} />
+        <ArrowDown size={11} />
       </button>
       <button
         type="button"
         className="btn btn-icon-sm btn-ghost"
+        title={isDe ? 'Block entfernen' : 'Remove block'}
         onClick={(e) => {
           e.stopPropagation();
           if (target.parentId === blk.id) {
@@ -193,7 +212,7 @@ export const ScratchBlocksStage: React.FC<ScratchBlocksStageProps> = ({
           onChangeBlocks(removeBlockFromTree(blocks, blk.id));
         }}
       >
-        <Trash2 size={10} />
+        <Trash2 size={11} />
       </button>
     </span>
   );
@@ -202,7 +221,6 @@ export const ScratchBlocksStage: React.FC<ScratchBlocksStageProps> = ({
     list.map((blk) => {
       const isRunningNow = activeBlockId === blk.id;
 
-      // C-Block: forever / repeat
       if (blk.type === 'forever' || blk.type === 'repeat') {
         const targeted = target.parentId === blk.id && target.slot === 'children';
         return (
@@ -219,7 +237,7 @@ export const ScratchBlocksStage: React.FC<ScratchBlocksStageProps> = ({
                       type="number"
                       min={1}
                       max={99}
-                      style={{ width: 46 }}
+                      style={{ width: 48 }}
                       value={blk.times}
                       onChange={(e) =>
                         onChangeBlocks(
@@ -237,12 +255,15 @@ export const ScratchBlocksStage: React.FC<ScratchBlocksStageProps> = ({
                 <button
                   type="button"
                   className={`btn btn-sm ${targeted ? 'btn-active' : 'btn-ghost'}`}
-                  style={{ height: 22, padding: '0 6px', fontSize: 10.5 }}
+                  style={{ height: 24, padding: '0 7px', fontSize: 11 }}
                   onClick={() =>
                     setTarget({
                       parentId: blk.id,
                       slot: 'children',
-                      label: blk.type === 'forever' ? t.blocks.lblForever : `${t.blocks.lblRepeat} ${blk.times}`,
+                      label:
+                        blk.type === 'forever'
+                          ? t.blocks.lblForever
+                          : `${t.blocks.lblRepeat} ${blk.times}`,
                     })
                   }
                 >
@@ -264,7 +285,6 @@ export const ScratchBlocksStage: React.FC<ScratchBlocksStageProps> = ({
         );
       }
 
-      // C-Block: if / else
       if (blk.type === 'if_else') {
         const thenTargeted = target.parentId === blk.id && target.slot === 'thenChildren';
         const elseTargeted = target.parentId === blk.id && target.slot === 'elseChildren';
@@ -286,7 +306,7 @@ export const ScratchBlocksStage: React.FC<ScratchBlocksStageProps> = ({
                 <button
                   type="button"
                   className={`btn btn-sm ${thenTargeted ? 'btn-active' : 'btn-ghost'}`}
-                  style={{ height: 22, padding: '0 6px', fontSize: 10.5 }}
+                  style={{ height: 24, padding: '0 7px', fontSize: 11 }}
                   onClick={() =>
                     setTarget({
                       parentId: blk.id,
@@ -316,7 +336,7 @@ export const ScratchBlocksStage: React.FC<ScratchBlocksStageProps> = ({
                   <button
                     type="button"
                     className={`btn btn-sm ${elseTargeted ? 'btn-active' : 'btn-ghost'}`}
-                    style={{ height: 20, padding: '0 6px', fontSize: 10 }}
+                    style={{ height: 22, padding: '0 7px', fontSize: 11 }}
                     onClick={() =>
                       setTarget({
                         parentId: blk.id,
@@ -343,7 +363,6 @@ export const ScratchBlocksStage: React.FC<ScratchBlocksStageProps> = ({
         );
       }
 
-      // Statement Blocks
       const catClass =
         blk.type === 'wait'
           ? 'cat-control'
@@ -362,7 +381,7 @@ export const ScratchBlocksStage: React.FC<ScratchBlocksStageProps> = ({
                   type="number"
                   step="0.1"
                   min="0.05"
-                  style={{ width: 54 }}
+                  style={{ width: 56 }}
                   value={blk.seconds}
                   onChange={(e) =>
                     onChangeBlocks(
@@ -400,7 +419,7 @@ export const ScratchBlocksStage: React.FC<ScratchBlocksStageProps> = ({
                   min={-100}
                   max={100}
                   step={5}
-                  style={{ width: 56 }}
+                  style={{ width: 58 }}
                   value={blk.speed}
                   onChange={(e) =>
                     onChangeBlocks(
@@ -444,7 +463,7 @@ export const ScratchBlocksStage: React.FC<ScratchBlocksStageProps> = ({
                   min={0}
                   max={180}
                   step={5}
-                  style={{ width: 54 }}
+                  style={{ width: 56 }}
                   value={blk.angle}
                   onChange={(e) =>
                     onChangeBlocks(
@@ -477,7 +496,7 @@ export const ScratchBlocksStage: React.FC<ScratchBlocksStageProps> = ({
                   <option value="blue">{t.programming.colorBlue}</option>
                   <option value="green">{t.programming.colorGreen}</option>
                   <option value="red">{t.programming.colorRed}</option>
-                  <option value="white">White</option>
+                  <option value="white">{isDe ? 'Weiss' : 'White'}</option>
                   <option value="off">{t.programming.colorOff}</option>
                 </select>
               </>
@@ -492,7 +511,7 @@ export const ScratchBlocksStage: React.FC<ScratchBlocksStageProps> = ({
                   min={200}
                   max={4000}
                   step={100}
-                  style={{ width: 60 }}
+                  style={{ width: 64 }}
                   value={blk.freq}
                   onChange={(e) =>
                     onChangeBlocks(
@@ -510,7 +529,7 @@ export const ScratchBlocksStage: React.FC<ScratchBlocksStageProps> = ({
                   min={40}
                   max={2000}
                   step={40}
-                  style={{ width: 56 }}
+                  style={{ width: 58 }}
                   value={blk.ms}
                   onChange={(e) =>
                     onChangeBlocks(
@@ -550,65 +569,69 @@ export const ScratchBlocksStage: React.FC<ScratchBlocksStageProps> = ({
 
   return (
     <div className="blocks-stage-wrap">
-      {/* Top Blocks Action Toolbar */}
+      {/* Cleaner, beginner-friendly Blocks Toolbar */}
       <div className="code-toolbar">
-        <div className="flex-row" style={{ gap: 6, flexWrap: 'wrap' }}>
-          <span className="field-label">{t.blocks.presetLabel}:</span>
-          <button
-            className="btn btn-sm btn-ghost"
-            onClick={() => {
-              onChangeBlocks(createWroPresetBlocks());
-              setTarget({ parentId: null, slot: 'children', label: t.blocks.hatTitle });
-            }}
+        <div className="flex-row" style={{ gap: 8, flexWrap: 'wrap' }}>
+          <label className="field-label" htmlFor="blocks-preset-select">
+            {t.blocks.presetLabel}
+          </label>
+          <select
+            id="blocks-preset-select"
+            className="select select-sm"
+            value={selectedPreset}
+            onChange={(e) => applyPreset(e.target.value as 'wro' | 'blink' | 'drive')}
           >
-            {t.blocks.presetWro}
-          </button>
-          <button
-            className="btn btn-sm btn-ghost"
-            onClick={() => {
-              onChangeBlocks(createBlinkPresetBlocks());
-              setTarget({ parentId: null, slot: 'children', label: t.blocks.hatTitle });
-            }}
-          >
-            {t.blocks.presetBlink}
-          </button>
-          <button
-            className="btn btn-sm btn-ghost"
-            onClick={() => {
-              onChangeBlocks(createDrivePresetBlocks());
-              setTarget({ parentId: null, slot: 'children', label: t.blocks.hatTitle });
-            }}
-          >
-            {t.blocks.presetDrive}
-          </button>
-        </div>
+            <option value="wro">{t.blocks.presetWro}</option>
+            <option value="blink">{t.blocks.presetBlink}</option>
+            <option value="drive">{t.blocks.presetDrive}</option>
+          </select>
 
-        <div className="flex-row" style={{ gap: 6 }}>
           <button
+            type="button"
             className="btn btn-sm btn-ghost"
             onClick={() => {
               onChangeBlocks([]);
               setTarget({ parentId: null, slot: 'children', label: t.blocks.hatTitle });
             }}
+            title={t.blocks.clearBlocks}
           >
-            <Trash2 size={11} />
+            <Trash2 size={12} />
             <span>{t.blocks.clearBlocks}</span>
           </button>
+        </div>
 
+        <div className="flex-row" style={{ gap: 8 }}>
           {isRunningBlocks ? (
-            <button className="btn btn-sm btn-danger" onClick={onStopBlocks}>
-              <Square size={10} />
+            <button type="button" className="btn btn-sm btn-danger" onClick={onStopBlocks}>
+              <Square size={11} />
               <span>{t.blocks.stopBlocks}</span>
             </button>
           ) : (
-            <button className="btn btn-sm btn-ok" disabled={!isActive} onClick={onRunBlocks}>
+            <button
+              type="button"
+              className="btn btn-sm btn-ok"
+              disabled={!isActive}
+              onClick={onRunBlocks}
+              title={
+                !isActive
+                  ? isDe
+                    ? 'Board verbinden oder Simulation starten'
+                    : 'Connect a board or start Simulation'
+                  : undefined
+              }
+            >
               <Play size={11} />
               <span>{t.blocks.runBlocks}</span>
             </button>
           )}
 
-          <button className="btn btn-sm btn-primary" disabled={!isActive} onClick={onUploadMain}>
-            <Upload size={11} />
+          <button
+            type="button"
+            className="btn btn-sm btn-primary"
+            disabled={!isActive || isUploading}
+            onClick={onUploadMain}
+          >
+            {isUploading ? <Loader2 size={12} className="icon-spin" /> : <Upload size={12} />}
             <span>{t.programming.uploadMain}</span>
           </button>
         </div>
@@ -616,12 +639,11 @@ export const ScratchBlocksStage: React.FC<ScratchBlocksStageProps> = ({
 
       {/* Main Palette + Scratch Workspace */}
       <div className="blocks-workspace-grid">
-        {/* Left Block Palette */}
         <aside className="blocks-palette">
           <div className="blocks-palette-target">
             <span className="field-label">{t.blocks.paletteTitle}</span>
-            <span className="mono" style={{ fontSize: 10, color: 'var(--accent-bright)' }}>
-              → {target.label}
+            <span style={{ fontSize: 11, color: 'var(--accent-bright)' }}>
+              {isDe ? 'Einfügen in:' : 'Insert into:'} {target.label}
             </span>
           </div>
 
@@ -671,14 +693,17 @@ export const ScratchBlocksStage: React.FC<ScratchBlocksStageProps> = ({
           </div>
         </aside>
 
-        {/* Right Scratch Script Canvas */}
         <div className="blocks-canvas">
           <div className="scratch-stack">
-            {/* Scratch Hat Block */}
             <div
               className={`scratch-hat ${target.parentId === null ? 'targeted' : ''}`}
               onClick={() =>
                 setTarget({ parentId: null, slot: 'children', label: t.blocks.hatTitle })
+              }
+              title={
+                isDe
+                  ? 'Klicken, um neue Blöcke auf oberster Ebene einzufügen'
+                  : 'Click to insert new blocks at top level'
               }
             >
               <Play size={12} />
@@ -688,7 +713,7 @@ export const ScratchBlocksStage: React.FC<ScratchBlocksStageProps> = ({
             {blocks.length > 0 ? (
               renderStack(blocks)
             ) : (
-              <div className="scratch-empty-canvas">{t.blocks.emptyHint}</div>
+              <div className="empty-state">{t.blocks.emptyHint}</div>
             )}
           </div>
         </div>

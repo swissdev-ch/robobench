@@ -1,6 +1,6 @@
 import React from 'react';
-import { Check, Radio, RefreshCw, Square, Volume2, X, Zap } from 'lucide-react';
-import type { BoardProfile, DraftPinAssignment, VerificationState } from '../boards/types';
+import { Check, Radio, RefreshCw, Sparkles, Square, Volume2, X, Zap } from 'lucide-react';
+import type { BoardProfile, DraftPinAssignment, ProbedI2CDevice, VerificationState } from '../boards/types';
 import { useI18n } from '../i18n';
 import type { ConnectionState, LiveTelemetry } from '../serial/types';
 
@@ -9,6 +9,7 @@ interface RealisticPartStageProps {
   connectionState: ConnectionState;
   selectedPartId: string;
   telemetry: LiveTelemetry;
+  i2cDevices: ProbedI2CDevice[];
   isActive: boolean;
   sensorPolling: boolean;
   verificationMap: Record<string, VerificationState>;
@@ -22,6 +23,8 @@ interface RealisticPartStageProps {
   onSetNeoPixel: (rgb: [number, number, number]) => void;
   onReadSensorsNow: () => void;
   onToggleSensorPolling: () => void;
+  onProbeI2CRegs: (device: ProbedI2CDevice) => void;
+  onSuggestDriver: (device: ProbedI2CDevice) => void;
 }
 
 export const RealisticPartStage: React.FC<RealisticPartStageProps> = ({
@@ -29,6 +32,7 @@ export const RealisticPartStage: React.FC<RealisticPartStageProps> = ({
   connectionState,
   selectedPartId,
   telemetry,
+  i2cDevices,
   isActive,
   sensorPolling,
   verificationMap,
@@ -42,6 +46,8 @@ export const RealisticPartStage: React.FC<RealisticPartStageProps> = ({
   onSetNeoPixel,
   onReadSensorsNow,
   onToggleSensorPolling,
+  onProbeI2CRegs,
+  onSuggestDriver,
 }) => {
   const { locale, t } = useI18n();
 
@@ -404,11 +410,21 @@ export const RealisticPartStage: React.FC<RealisticPartStageProps> = ({
           </div>
 
           <div className="flex-row" style={{ gap: 8 }}>
-            <button className="btn btn-sm" disabled={!isActive} onClick={() => onSweepServo(servo.id)}>
+            <button
+              type="button"
+              className="btn btn-sm"
+              disabled={!isActive}
+              onClick={() => onSweepServo(servo.id)}
+            >
               <Zap size={12} />
-              <span>{t.hardware.pulseVerify}</span>
+              <span>{t.hardware.sweepVerify}</span>
             </button>
-            <button className="btn btn-sm btn-ghost" disabled={!isActive} onClick={() => onSetServo(servo.id, 90)}>
+            <button
+              type="button"
+              className="btn btn-sm btn-ghost"
+              disabled={!isActive}
+              onClick={() => onSetServo(servo.id, 90)}
+            >
               <span>{t.hardware.centerServo}</span>
             </button>
             {renderConfirmToggle(servo.id, servo.verification)}
@@ -420,12 +436,13 @@ export const RealisticPartStage: React.FC<RealisticPartStageProps> = ({
 
   // 3. REALISTIC ULTRASONIC SENSOR (HC-SR04 dual transducer cylinders + PCB + wavefronts + ruler)
   if (selectedPartId === 'sensor-ultra') {
-    const cm = Math.max(0, Math.min(120, telemetry.ultrasonicCm));
+    const hasReading = telemetry.ultrasonicCm >= 0;
+    const cm = hasReading ? Math.max(0, Math.min(120, telemetry.ultrasonicCm)) : 40;
     const beamStartX = 166;
     const beamMaxW = 390;
     const targetX = beamStartX + (cm / 120) * beamMaxW;
     const threshX = beamStartX + (20 / 120) * beamMaxW;
-    const closeAlert = cm < 20;
+    const closeAlert = hasReading && cm < 20;
 
     return (
       <>
@@ -519,7 +536,7 @@ export const RealisticPartStage: React.FC<RealisticPartStageProps> = ({
 
             {/* Live Distance Readout */}
             <text x="616" y="42" textAnchor="end" fill="#E6EBF2" fontSize="22" fontFamily="var(--font-mono)" fontWeight="600">
-              {cm.toFixed(1)} cm
+              {hasReading ? `${cm.toFixed(1)} cm` : '—'}
             </text>
             <text x="616" y="58" textAnchor="end" fill="#5C6777" fontSize="9" fontFamily="var(--font-mono)">
               GP3 TRIG / GP2 ECHO
@@ -530,7 +547,7 @@ export const RealisticPartStage: React.FC<RealisticPartStageProps> = ({
         <div className="part-control-bar">
           <div className="flex-row" style={{ gap: 10 }}>
             <span className="mono" style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-              HC-SR04 · {telemetry.ultrasonicCm >= 0 ? `${cm.toFixed(1)} cm` : 'No echo'}
+              HC-SR04 · {hasReading ? `${cm.toFixed(1)} cm` : locale === 'de' ? 'Kein Echo' : 'No echo'}
             </span>
             {renderSensorReadButtons()}
           </div>
@@ -612,8 +629,9 @@ export const RealisticPartStage: React.FC<RealisticPartStageProps> = ({
 
   // 5. REALISTIC IR REFLECTANCE SENSOR (PCB + IR TX/RX diodes + reflection ray + ADC threshold bar)
   if (selectedPartId === 'sensor-reflect') {
-    const pct = Math.min(100, (telemetry.reflectanceAdc / 65535) * 100);
-    const surfaceLum = Math.round(225 - (pct / 100) * 205);
+    const hasAdc = telemetry.reflectanceAdc >= 0;
+    const pct = hasAdc ? Math.min(100, (telemetry.reflectanceAdc / 65535) * 100) : 0;
+    const surfaceLum = hasAdc ? Math.round(225 - (pct / 100) * 205) : 90;
 
     return (
       <>
@@ -659,18 +677,18 @@ export const RealisticPartStage: React.FC<RealisticPartStageProps> = ({
               16-BIT ADC1 READOUT
             </text>
             <text x="284" y="102" fill="#E6EBF2" fontSize="28" fontFamily="var(--font-mono)" fontWeight="600">
-              {telemetry.reflectanceAdc}
+              {hasAdc ? telemetry.reflectanceAdc : '—'}
             </text>
             <text
               x="576"
               y="98"
               textAnchor="end"
-              fill={telemetry.reflectanceIsBlack ? '#F59E0B' : '#86EFAC'}
+              fill={!hasAdc ? '#6C798C' : telemetry.reflectanceIsBlack ? '#F59E0B' : '#86EFAC'}
               fontSize="14"
               fontFamily="var(--font-mono)"
               fontWeight="600"
             >
-              {telemetry.reflectanceIsBlack ? t.sim.blackDetected : t.sim.whiteDetected}
+              {!hasAdc ? '—' : telemetry.reflectanceIsBlack ? t.sim.blackDetected : t.sim.whiteDetected}
             </text>
 
             <rect x="284" y="132" width="292" height="16" fill="#0A0D12" stroke="#1E2530" />
@@ -743,15 +761,21 @@ export const RealisticPartStage: React.FC<RealisticPartStageProps> = ({
         </div>
 
         <div className="part-control-bar">
-          <div className="flex-row" style={{ gap: 8 }}>
+          <div className="flex-row" style={{ gap: 8, flexWrap: 'wrap' }}>
             {[
-              { label: 'Blue', rgb: [0, 60, 180] as [number, number, number] },
-              { label: 'Green', rgb: [0, 140, 40] as [number, number, number] },
-              { label: 'Red', rgb: [160, 20, 20] as [number, number, number] },
-              { label: 'White', rgb: [140, 140, 140] as [number, number, number] },
-              { label: 'Off', rgb: [0, 0, 0] as [number, number, number] },
+              { label: t.programming.colorBlue, rgb: [0, 60, 180] as [number, number, number] },
+              { label: t.programming.colorGreen, rgb: [0, 140, 40] as [number, number, number] },
+              { label: t.programming.colorRed, rgb: [160, 20, 20] as [number, number, number] },
+              { label: locale === 'de' ? 'Weiss' : 'White', rgb: [140, 140, 140] as [number, number, number] },
+              { label: t.programming.colorOff, rgb: [0, 0, 0] as [number, number, number] },
             ].map((c) => (
-              <button key={c.label} className="btn btn-sm" disabled={!isActive} onClick={() => onSetNeoPixel(c.rgb)}>
+              <button
+                type="button"
+                key={c.label}
+                className="btn btn-sm"
+                disabled={!isActive}
+                onClick={() => onSetNeoPixel(c.rgb)}
+              >
                 {c.label}
               </button>
             ))}
@@ -854,6 +878,93 @@ export const RealisticPartStage: React.FC<RealisticPartStageProps> = ({
             {button.label} · Active-Low Pull-Up
           </span>
           {renderConfirmToggle(button.id, 'confirmed')}
+        </div>
+      </>
+    );
+  }
+
+  // 8b. DISCOVERED I2C DEVICE INSPECTOR (e.g. VL53L0X, MPU6050, OLED, BME280, Unknown I2C)
+  const probedI2C = i2cDevices.find(
+    (d) => `i2c-${d.busId}-${d.address}` === selectedPartId
+  );
+  if (probedI2C) {
+    const regs = probedI2C.whoAmI ? Object.entries(probedI2C.whoAmI) : [];
+    return (
+      <>
+        <div
+          className="part-canvas-frame"
+          style={{ flexDirection: 'column', alignItems: 'stretch', gap: 14 }}
+        >
+          <div className="flex-between" style={{ flexWrap: 'wrap', gap: 8 }}>
+            <div>
+              <div style={{ fontSize: 15, fontWeight: 600 }}>
+                {probedI2C.knownName ?? `I2C Device @ ${probedI2C.hexAddress}`}
+              </div>
+              <div className="mono" style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>
+                {probedI2C.soft ? 'SoftI2C' : 'I2C'} · SDA GP{probedI2C.sda} / SCL GP{probedI2C.scl} · {probedI2C.hexAddress}
+              </div>
+            </div>
+            <span className={`status-tag ${probedI2C.verification}`}>
+              <span className="status-tag-dot" />
+              <span>
+                {probedI2C.verification === 'confirmed'
+                  ? t.hardware.confirmed
+                  : probedI2C.verification === 'unknown'
+                    ? t.hardware.unknown
+                    : t.hardware.unverified}
+              </span>
+            </span>
+          </div>
+
+          {regs.length > 0 ? (
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>{locale === 'de' ? 'Register' : 'Register'}</th>
+                  <th>{locale === 'de' ? 'Wert (Hex)' : 'Value (Hex)'}</th>
+                  <th>{locale === 'de' ? 'Dezimal' : 'Decimal'}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {regs.map(([reg, val]) => (
+                  <tr key={reg}>
+                    <td className="mono">{reg}</td>
+                    <td className="mono" style={{ color: 'var(--accent-bright)' }}>{val}</td>
+                    <td className="mono" style={{ color: 'var(--text-secondary)' }}>{parseInt(val, 16)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : (
+            <div className="empty-state">
+              {locale === 'de'
+                ? 'Noch keine Register gelesen. Klicke auf „Register lesen“, um Werte direkt vom Sensor abzurufen.'
+                : 'No registers read yet. Click "Probe Regs" to read live register values from this device.'}
+            </div>
+          )}
+        </div>
+
+        <div className="part-control-bar">
+          <div className="flex-row" style={{ gap: 8, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="btn btn-sm btn-primary"
+              disabled={!isActive}
+              onClick={() => onProbeI2CRegs(probedI2C)}
+            >
+              <RefreshCw size={12} />
+              <span>{t.scan.i2cProbeBtn}</span>
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => onSuggestDriver(probedI2C)}
+            >
+              <Sparkles size={12} />
+              <span>{t.scan.i2cSuggestDriver}</span>
+            </button>
+          </div>
+          {renderConfirmToggle(selectedPartId, probedI2C.verification)}
         </div>
       </>
     );
