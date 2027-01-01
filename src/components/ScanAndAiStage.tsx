@@ -1,5 +1,15 @@
 import React, { useState } from 'react';
-import { Activity, Camera, Check, FileCode2, Loader2, Radar, Sparkles } from 'lucide-react';
+import {
+  Activity,
+  Camera,
+  Check,
+  FileCode2,
+  FolderOpen,
+  Loader2,
+  Radar,
+  Sparkles,
+  Trash2,
+} from 'lucide-react';
 import type {
   BoardSystemInfo,
   DraftPinAssignment,
@@ -25,6 +35,8 @@ interface ScanAndAiStageProps {
   onRunFullScan: () => void;
   onProbeI2CRegs: (device: ProbedI2CDevice) => void;
   onSuggestDriver: (device: ProbedI2CDevice) => void;
+  onOpenBoardFile: (path: string) => void;
+  onDeleteBoardFile: (path: string) => void;
   onCaptureBaseline: () => void;
   onSampleDelta: () => void;
   // Stage 2 Photo / BYOK
@@ -54,6 +66,8 @@ export const ScanAndAiStage: React.FC<ScanAndAiStageProps> = ({
   onRunFullScan,
   onProbeI2CRegs,
   onSuggestDriver,
+  onOpenBoardFile,
+  onDeleteBoardFile,
   onCaptureBaseline,
   onSampleDelta,
   hasByokKey,
@@ -244,6 +258,7 @@ export const ScanAndAiStage: React.FC<ScanAndAiStageProps> = ({
                       <th>{t.scan.fsFile}</th>
                       <th>{t.scan.fsSize}</th>
                       <th>{t.scan.fsImports}</th>
+                      <th style={{ textAlign: 'right' }}>{t.hardware.actions}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -267,6 +282,37 @@ export const ScanAndAiStage: React.FC<ScanAndAiStageProps> = ({
                               {f.pinHints.map((p) => `GP${p}`).join(' ')}
                             </div>
                           )}
+                        </td>
+                        <td style={{ textAlign: 'right' }}>
+                          <div className="flex-row" style={{ justifyContent: 'flex-end', gap: 6 }}>
+                            <button
+                              type="button"
+                              className="btn btn-sm"
+                              disabled={!isActive}
+                              onClick={() => onOpenBoardFile(f.path)}
+                              title={isDe ? 'Datei im Code-Editor öffnen' : 'Open file in Code Editor'}
+                            >
+                              <FolderOpen size={12} />
+                              <span>{isDe ? 'Öffnen' : 'Open'}</span>
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-icon-sm btn-danger"
+                              disabled={!isActive}
+                              onClick={() => {
+                                const ok = window.confirm(
+                                  isDe
+                                    ? `Datei „${f.path}“ wirklich vom Board löschen?`
+                                    : `Delete "${f.path}" from the board?`
+                                );
+                                if (ok) onDeleteBoardFile(f.path);
+                              }}
+                              title={isDe ? 'Vom Board löschen' : 'Delete from board'}
+                              aria-label={isDe ? 'Vom Board löschen' : 'Delete from board'}
+                            >
+                              <Trash2 size={12} />
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     ))}

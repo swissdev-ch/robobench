@@ -150,6 +150,19 @@ for name in os.listdir():
 return {"files": files}`);
 }
 
+export function buildReadFileProbe(path: string): string {
+  return wrapFramedProbe(`import binascii
+with open(${JSON.stringify(path)}, "rb") as _f:
+    raw = _f.read(65536)
+return {"path": ${JSON.stringify(path)}, "b64": binascii.b2a_base64(raw).decode("ascii").strip()}`);
+}
+
+export function buildDeleteFileProbe(path: string): string {
+  return wrapFramedProbe(`import os
+os.remove(${JSON.stringify(path)})
+return {"deleted": True, "path": ${JSON.stringify(path)}}`);
+}
+
 export function buildPinSampleProbe(board: BoardProfile): string {
   const adcJsonLit = JSON.stringify(JSON.stringify(board.adcPins));
   const gpioJsonLit = JSON.stringify(
@@ -197,20 +210,34 @@ for b in cfg.get("buttons", []):
 
 u = cfg.get("ultrasonic")
 if u:
-    def _measure_ultra(t_pin, e_pin):
-        trig = Pin(t_pin, Pin.OUT)
+    def _measure_2pin(t_pin, e_pin):
+        trig = Pin(t_pin, Pin.OUT, value=0)
         echo = Pin(e_pin, Pin.IN)
-        trig.value(0); time.sleep_us(4)
-        trig.value(1); time.sleep_us(10)
+        time.sleep_ms(25)
+        trig.value(1); time.sleep_us(12)
         trig.value(0)
-        return time_pulse_us(echo, 1, 25000)
+        return time_pulse_us(echo, 1, 35000)
+
+    def _measure_1pin(sig_pin):
+        p = Pin(sig_pin, Pin.OUT, value=0)
+        time.sleep_ms(25)
+        p.value(1); time.sleep_us(12)
+        p.value(0)
+        p = Pin(sig_pin, Pin.IN)
+        return time_pulse_us(p, 1, 35000)
 
     try:
-        dur = _measure_ultra(u["trig"], u["echo"])
-        if dur < 0:
-            # Fallback if TRIG/ECHO are wired swapped on the Grove connector
-            dur = _measure_ultra(u["echo"], u["trig"])
-        out["ultrasonicCm"] = None if dur < 0 else round((dur * 0.0343) / 2.0, 1)
+        dur = _measure_2pin(u["trig"], u["echo"])
+        if dur <= 0:
+            time.sleep_ms(60)
+            dur = _measure_2pin(u["echo"], u["trig"])
+        if dur <= 0:
+            time.sleep_ms(60)
+            dur = _measure_1pin(u["echo"])
+        if dur <= 0:
+            time.sleep_ms(60)
+            dur = _measure_1pin(u["trig"])
+        out["ultrasonicCm"] = None if dur <= 0 else round((dur * 0.0343) / 2.0, 1)
     except Exception:
         out["ultrasonicCm"] = None
 

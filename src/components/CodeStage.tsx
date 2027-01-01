@@ -18,6 +18,8 @@ interface CodeStageProps {
   runtime: BoardRuntime;
   isActive: boolean;
   code: string;
+  targetFilePath: string;
+  onChangeTargetFilePath: (path: string) => void;
   detached: boolean;
   isRunningCode: boolean;
   isUploading: boolean;
@@ -35,6 +37,8 @@ export const CodeStage: React.FC<CodeStageProps> = ({
   runtime,
   isActive,
   code,
+  targetFilePath,
+  onChangeTargetFilePath,
   detached,
   isRunningCode,
   isUploading,
@@ -68,7 +72,7 @@ export const CodeStage: React.FC<CodeStageProps> = ({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = isArduino ? 'robobench_sketch.ino' : 'main.py';
+    a.download = isArduino ? 'robobench_sketch.ino' : targetFilePath.trim() || 'main.py';
     a.click();
     URL.revokeObjectURL(url);
     onNotify(t.feedback.downloaded, 'ok');
@@ -95,6 +99,21 @@ export const CodeStage: React.FC<CodeStageProps> = ({
               {detached ? t.programming.syncStatusDetached : t.programming.syncStatusSynced}
             </span>
           </span>
+
+          {!isArduino && (
+            <input
+              className="input input-sm mono"
+              style={{ width: 132 }}
+              value={targetFilePath}
+              onChange={(e) => onChangeTargetFilePath(e.target.value)}
+              aria-label={isDe ? 'Zieldatei auf dem Board' : 'Target file on board'}
+              title={
+                isDe
+                  ? 'Dateiname beim Hochladen aufs Board (z. B. main.py oder config.py)'
+                  : 'Filename when uploading to the board (e.g. main.py or config.py)'
+              }
+            />
+          )}
 
           {detached ? (
             <button
@@ -169,7 +188,11 @@ export const CodeStage: React.FC<CodeStageProps> = ({
                 onClick={onUploadMain}
               >
                 {isUploading ? <Loader2 size={12} className="icon-spin" /> : <Upload size={12} />}
-                <span>{t.programming.uploadMain}</span>
+                <span>
+                  {isDe
+                    ? `${targetFilePath.trim() || 'main.py'} speichern`
+                    : `Upload ${targetFilePath.trim() || 'main.py'}`}
+                </span>
               </button>
             </>
           )}

@@ -7,6 +7,7 @@ import type {
 import { matchKnownI2CDevice } from '../probes/i2cRegistry';
 import {
   buildBuzzerBeepScript,
+  buildDeleteFileProbe,
   buildFilesystemProbe,
   buildI2CScanProbe,
   buildLiveSensorReadProbe,
@@ -15,6 +16,7 @@ import {
   buildMotorSetScript,
   buildNeoPixelSetScript,
   buildPinSampleProbe,
+  buildReadFileProbe,
   buildReplPingProbe,
   buildServoSetScript,
   buildServoSweepVerifyScript,
@@ -406,6 +408,24 @@ export class WebSerialTransport implements MicroPythonTransport {
     this.callbacks.onConsole({
       kind: 'sys',
       text: `Uploaded ${path} (${bytes.length} bytes) via Raw REPL.`,
+    });
+  }
+
+  async readFile(path: string): Promise<string> {
+    const res = await this.execJsonProbe<{ b64: string }>(buildReadFileProbe(path), 6500);
+    const binary = atob(res.b64 || '');
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    return new TextDecoder().decode(bytes);
+  }
+
+  async deleteFile(path: string): Promise<void> {
+    await this.execJsonProbe<{ deleted: boolean }>(buildDeleteFileProbe(path), 4500);
+    this.callbacks.onConsole({
+      kind: 'sys',
+      text: `Deleted ${path} from board flash.`,
     });
   }
 

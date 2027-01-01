@@ -352,6 +352,7 @@ export const App: React.FC = () => {
 
   const [rules, setRules] = useState<AutomationRule[]>(DEFAULT_WRO_RULES);
   const [detached, setDetached] = useState(false);
+  const [targetFilePath, setTargetFilePath] = useState('main.py');
   const [manualCode, setManualCode] = useState(() =>
     compileBlocksToMicroPython(createWroPresetBlocks(), ROBO_PICO_PROFILE)
   );
@@ -1027,8 +1028,45 @@ export const App: React.FC = () => {
 
   // Code Actions
   const handleToggleDetached = (nextDetached: boolean) => {
-    if (nextDetached) setManualCode(generatedCode);
+    if (nextDetached) {
+      setManualCode(generatedCode);
+    } else {
+      setTargetFilePath('main.py');
+    }
     setDetached(nextDetached);
+  };
+
+  const handleOpenBoardFile = async (path: string) => {
+    const tr = transportRef.current;
+    if (!tr) return;
+    try {
+      const content = await tr.readFile(path);
+      setTargetFilePath(path);
+      setManualCode(content);
+      setDetached(true);
+      setStageTab('code');
+      setCodeView('python');
+      notify(locale === 'de' ? `${path} geöffnet` : `Opened ${path}`, 'ok');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      appendConsole({ kind: 'err', text: `Read ${path} failed: ${msg}` });
+      notify(locale === 'de' ? `Lesen von ${path} fehlgeschlagen` : `Failed to read ${path}`, 'err');
+    }
+  };
+
+  const handleDeleteBoardFile = async (path: string) => {
+    const tr = transportRef.current;
+    if (!tr) return;
+    try {
+      await tr.deleteFile(path);
+      setInspectedFiles((prev) => prev.filter((f) => f.path !== path));
+      if (targetFilePath === path) setTargetFilePath('main.py');
+      notify(locale === 'de' ? `${path} gelöscht` : `Deleted ${path}`, 'info');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      appendConsole({ kind: 'err', text: `Delete ${path} failed: ${msg}` });
+      notify(locale === 'de' ? `Löschen von ${path} fehlgeschlagen` : `Failed to delete ${path}`, 'err');
+    }
   };
 
   const handleRunSnippet = async () => {
@@ -1047,14 +1085,18 @@ export const App: React.FC = () => {
     }
   };
 
-  const handleUploadMain = async () => {
+  const handleUploadMain = async (overridePath?: string) => {
     const tr = transportRef.current;
     if (!tr) return;
+    const dest = (overridePath ?? (detached ? targetFilePath : 'main.py')).trim() || 'main.py';
     setIsUploading(true);
     try {
-      await tr.uploadFile('main.py', activeCode);
-      appendConsole({ kind: 'sys', text: t.programming.uploadSuccess });
-      notify(t.feedback.uploadedMain, 'ok');
+      await tr.uploadFile(dest, activeCode);
+      appendConsole({ kind: 'sys', text: `Uploaded ${dest} via Raw REPL.` });
+      notify(
+        locale === 'de' ? `${dest} gespeichert` : `Uploaded ${dest}`,
+        'ok'
+      );
     } catch (err) {
       appendConsole({ kind: 'err', text: String(err) });
       notify(locale === 'de' ? 'Upload fehlgeschlagen' : 'Upload failed', 'err');
@@ -1606,6 +1648,8 @@ export const App: React.FC = () => {
               onRunFullScan={() => void handleRunFullScan().catch(() => undefined)}
               onProbeI2CRegs={handleProbeI2CRegs}
               onSuggestDriver={handleSuggestDriver}
+              onOpenBoardFile={(path) => void handleOpenBoardFile(path)}
+              onDeleteBoardFile={(path) => void handleDeleteBoardFile(path)}
               onCaptureBaseline={handleCaptureBaseline}
               onSampleDelta={handleSampleDelta}
               hasByokKey={hasByokReady}
@@ -1643,20 +1687,22 @@ export const App: React.FC = () => {
                 activeBlockId={activeBlockId}
                 onRunBlocks={handleRunBlocks}
                 onStopBlocks={stopRunningBlocks}
-                onUploadMain={handleUploadMain}
+                onUploadMain={() => void handleUploadMain('main.py')}
               />
             ) : (
               <CodeStage
                 runtime={activeRuntime}
                 isActive={isActive}
                 code={activeCode}
+                targetFilePath={targetFilePath}
+                onChangeTargetFilePath={setTargetFilePath}
                 detached={detached}
                 isRunningCode={isRunningCode}
                 isUploading={isUploading}
                 onChangeCode={setManualCode}
                 onToggleDetached={handleToggleDetached}
                 onRunSnippet={handleRunSnippet}
-                onUploadMain={handleUploadMain}
+                onUploadMain={() => void handleUploadMain()}
                 onAdaptScriptWithAi={handleAdaptScriptWithAi}
                 onNotify={notify}
                 isAiBusy={isAiBusy}
@@ -1698,7 +1744,7 @@ export const App: React.FC = () => {
                 setCodeSource('rules');
                 notify(t.programming.resetPresetRules, 'info');
               }}
-              onUploadMain={handleUploadMain}
+              onUploadMain={() => void handleUploadMain('main.py')}
               onClose={() => setRulesDrawerOpen(false)}
             />
           )}
