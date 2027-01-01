@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
-import { AlertTriangle, Check, KeyRound, ShieldCheck, Trash2, X } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Activity, AlertTriangle, Check, KeyRound, ShieldCheck, Trash2, X } from 'lucide-react';
+import { testByokConnection } from '../ai/byokClient';
 import {
   AI_PROVIDER_PRESETS,
   type AiProviderId,
@@ -26,6 +27,15 @@ export const ByokDrawer: React.FC<ByokDrawerProps> = ({
   const { locale, t } = useI18n();
   const [draft, setDraft] = useState<ByokSettings>(settings);
   const [savedFlag, setSavedFlag] = useState(false);
+  const [testing, setTesting] = useState(false);
+  const [testResult, setTestResult] = useState<{ ok: boolean; msg: string } | null>(null);
+
+  useEffect(() => {
+    if (open) {
+      setDraft(settings);
+      setTestResult(null);
+    }
+  }, [open, settings]);
 
   if (!open) return null;
 
@@ -40,6 +50,7 @@ export const ByokDrawer: React.FC<ByokDrawerProps> = ({
       model: p.defaultModel,
     }));
     setSavedFlag(false);
+    setTestResult(null);
   };
 
   const handleSave = () => {
@@ -48,8 +59,29 @@ export const ByokDrawer: React.FC<ByokDrawerProps> = ({
     setTimeout(() => setSavedFlag(false), 1800);
   };
 
+  const handleTest = async () => {
+    onSave(draft);
+    setTesting(true);
+    setTestResult(null);
+    try {
+      const res = await testByokConnection(draft);
+      setTestResult({
+        ok: true,
+        msg: `OK (${res.latencyMs} ms) — ${draft.model}`,
+      });
+    } catch (err) {
+      setTestResult({
+        ok: false,
+        msg: err instanceof Error ? err.message : String(err),
+      });
+    } finally {
+      setTesting(false);
+    }
+  };
+
   const handleClear = () => {
     setDraft((prev) => ({ ...prev, apiKey: '' }));
+    setTestResult(null);
     onClearKey();
   };
 
@@ -61,7 +93,7 @@ export const ByokDrawer: React.FC<ByokDrawerProps> = ({
             <KeyRound size={15} color="#60A5FA" />
             <strong>{t.byok.drawerTitle}</strong>
           </div>
-          <button className="btn btn-sm btn-ghost" onClick={onClose} aria-label="Close">
+          <button className="btn btn-icon-sm btn-ghost" onClick={onClose} aria-label="Close">
             <X size={14} />
           </button>
         </div>
@@ -129,6 +161,23 @@ export const ByokDrawer: React.FC<ByokDrawerProps> = ({
             <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>{t.byok.budgetReminder}</span>
           </div>
 
+          <div className="flex-row" style={{ gap: 8 }}>
+            <button
+              className="btn btn-sm"
+              disabled={testing || (preset.requiresKey && !draft.apiKey.trim())}
+              onClick={handleTest}
+            >
+              <Activity size={12} />
+              <span>{testing ? '...' : locale === 'de' ? 'API-Verbindung testen' : 'Test API Connection'}</span>
+            </button>
+          </div>
+
+          {testResult && (
+            <div className={`notice-box ${testResult.ok ? 'info' : 'warn'}`} style={{ fontSize: 11.5 }}>
+              <span className="mono">{testResult.msg}</span>
+            </div>
+          )}
+
           <div className="field-group">
             <label className="field-label">{t.byok.storageMode}</label>
             <label className="flex-row" style={{ fontSize: 12, cursor: 'pointer' }}>
@@ -163,7 +212,17 @@ export const ByokDrawer: React.FC<ByokDrawerProps> = ({
             <div className="field-label" style={{ color: 'var(--accent-bright)', marginBottom: 6 }}>
               {t.byok.guideTitle}
             </div>
-            <ol style={{ margin: 0, paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 5, fontSize: 12, color: 'var(--text-secondary)' }}>
+            <ol
+              style={{
+                margin: 0,
+                paddingLeft: 18,
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 5,
+                fontSize: 12,
+                color: 'var(--text-secondary)',
+              }}
+            >
               {t.byok.guideSteps.map((step, idx) => (
                 <li key={idx}>{step}</li>
               ))}

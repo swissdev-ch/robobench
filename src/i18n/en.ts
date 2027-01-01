@@ -26,6 +26,7 @@ export const en = {
     tabScanAi: 'Scan & AI',
     tabCode: 'Code',
     tabOverview: 'Overview',
+    tabHelp: 'Help & Debug',
     viewParts: 'Parts',
     viewSchematic: 'Schematic',
     railActuators: 'Actuators',

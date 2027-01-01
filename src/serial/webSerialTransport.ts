@@ -9,11 +9,13 @@ import {
   buildBuzzerBeepScript,
   buildFilesystemProbe,
   buildI2CScanProbe,
+  buildLiveSensorReadProbe,
   buildMotorPulseVerifyScript,
   buildMotorSafeZeroScript,
   buildMotorSetScript,
   buildNeoPixelSetScript,
   buildPinSampleProbe,
+  buildReplPingProbe,
   buildServoSetScript,
   buildServoSweepVerifyScript,
   buildSingleI2CRegProbe,
@@ -21,8 +23,9 @@ import {
   parsePythonHints,
   PROBE_END_MARKER,
   PROBE_START_MARKER,
+  type LiveSensorProbeConfig,
 } from '../probes/probeScripts';
-import type { MicroPythonTransport, RawPinSample, TransportCallbacks } from './types';
+import type { LiveSensorReadout, MicroPythonTransport, RawPinSample, TransportCallbacks } from './types';
 
 interface WebSerialPort {
   open(options: { baudRate: number }): Promise<void>;
@@ -371,6 +374,16 @@ export class WebSerialTransport implements MicroPythonTransport {
 
   async readSystemInfo(): Promise<BoardSystemInfo> {
     return this.execJsonProbe<BoardSystemInfo>(buildSystemInfoProbe(), 4500);
+  }
+
+  async pingRepl(): Promise<{ ok: boolean; latencyMs: number }> {
+    const t0 = performance.now();
+    const res = await this.execJsonProbe<{ pong?: boolean }>(buildReplPingProbe(), 4000);
+    return { ok: Boolean(res.pong), latencyMs: Math.round(performance.now() - t0) };
+  }
+
+  async readLiveSensors(cfg: LiveSensorProbeConfig): Promise<LiveSensorReadout> {
+    return this.execJsonProbe<LiveSensorReadout>(buildLiveSensorReadProbe(cfg), 4500);
   }
 
   async scanI2C(board: BoardProfile): Promise<ProbedI2CDevice[]> {

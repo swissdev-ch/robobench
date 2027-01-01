@@ -21,6 +21,7 @@ import {
   analyzeWiringPhotoWithByok,
   createDemoWiringDraft,
   suggestDriverWithByok,
+  type RoboBenchDebugContext,
 } from './ai/byokClient';
 import {
   AI_PROVIDER_PRESETS,
@@ -49,9 +50,10 @@ import { ByokDrawer } from './components/ByokDrawer';
 import { CodeStage } from './components/CodeStage';
 import { ConnectionTroubleshooterModal } from './components/ConnectionTroubleshooterModal';
 import { EntryGate } from './components/EntryGate';
+import { HelpDebugStage } from './components/HelpDebugStage';
 import { LegalModal, type LegalModalKind } from './components/LegalModal';
 import { OverviewContent } from './components/OverviewContent';
-import { PortRail } from './components/PortRail';
+import { PortRail, type BuiltinSensorId } from './components/PortRail';
 import { RealisticPartStage } from './components/RealisticPartStage';
 import { RulesDrawer } from './components/RulesDrawer';
 import { ScanAndAiStage } from './components/ScanAndAiStage';
@@ -82,25 +84,44 @@ import {
   type ClassifiedSerialError,
 } from './serial/webSerialTransport';
 
-type StageTab = 'hardware' | 'scan' | 'code' | 'overview';
+type StageTab = 'hardware' | 'scan' | 'code' | 'help' | 'overview';
 type HardwareViewMode = 'parts' | 'schematic';
 type CodeViewMode = 'blocks' | 'python';
 
 const ENTRY_STORAGE_KEY = 'robobench_entered_v1';
 
-const INITIAL_TELEMETRY: LiveTelemetry = {
-  ultrasonicCm: 34.0,
-  colorRgb: [48, 72, 196],
-  colorLabel: 'blue',
-  reflectanceAdc: 14200,
+const EMPTY_REAL_TELEMETRY: LiveTelemetry = {
+  ultrasonicCm: -1,
+  colorRgb: [0, 0, 0],
+  colorLabel: 'neutral',
+  reflectanceAdc: -1,
   reflectanceIsBlack: false,
   buttons: { BTN1: false, BTN2: false },
   motors: { M1: 0, M2: 0 },
   servos: { S1: 90, S2: 90, S3: 90, S4: 90 },
-  neopixel: [0, 48, 96],
+  neopixel: [0, 0, 0],
   buzzerActive: false,
   buzzerFreq: 0,
 };
+
+function classifyRawColor(raw: [number, number, number]): {
+  rgb: [number, number, number];
+  label: 'blue' | 'red' | 'green' | 'neutral';
+} {
+  const [r, g, b] = raw;
+  const maxVal = Math.max(1, r, g, b, 400);
+  const scale = 255 / maxVal;
+  const rgb: [number, number, number] = [
+    Math.min(255, Math.round(r * scale)),
+    Math.min(255, Math.round(g * scale)),
+    Math.min(255, Math.round(b * scale)),
+  ];
+  let label: 'blue' | 'red' | 'green' | 'neutral' = 'neutral';
+  if (b > 350 && b > r * 1.25 && b > g * 1.2) label = 'blue';
+  else if (r > 350 && r > g * 1.25 && r > b * 1.25) label = 'red';
+  else if (g > 350 && g > r * 1.2 && g > b * 1.2) label = 'green';
+  return { rgb, label };
+}
 
 function nowTimestamp(): string {
   return new Date().toTimeString().slice(0, 8);
@@ -115,7 +136,7 @@ function readHasEntered(): boolean {
 }
 
 export const App: React.FC = () => {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const serialCapability = useMemo(() => checkWebSerialCapability(), []);
   const webSerialAllowed = serialCapability.supported && serialCapability.secureContext;
 
@@ -152,12 +173,16 @@ export const App: React.FC = () => {
   const transportRef = useRef<MicroPythonTransport | null>(null);
   const simTransportRef = useRef<SimulatedPicoTransport | null>(null);
 
-  // Telemetry & Verification State
-  const [telemetry, setTelemetry] = useState<LiveTelemetry>(INITIAL_TELEMETRY);
+  // Telemetry, Real Detected Sensors & Verification State
+  const [telemetry, setTelemetry] = useState<LiveTelemetry>(EMPTY_REAL_TELEMETRY);
+  const [detectedSensorIds, setDetectedSensorIds] = useState<BuiltinSensorId[]>([]);
+  const [sensorPolling, setSensorPolling] = useState(false);
   const [verificationMap, setVerificationMap] = useState<Record<string, VerificationState>>({});
 
   // Stage 1 Auto-Scan State
   const [isScanning, setIsScanning] = useState(false);
+  const [scanError, setScanError] = useState<string | null>(null);
+  const [lastAiError, setLastAiError] = useState<string | null>(null);
   const [systemInfo, setSystemInfo] = useState<BoardSystemInfo | null>(null);
   const [i2cDevices, setI2cDevices] = useState<ProbedI2CDevice[]>([]);
   const [inspectedFiles, setInspectedFiles] = useState<InspectedFileInfo[]>([]);
@@ -236,6 +261,7 @@ export const App: React.FC = () => {
   const teardownTransport = useCallback(async () => {
     stopRunningBlocks();
     setSimRulesRunning(false);
+    setSensorPolling(false);
     const current = transportRef.current;
     transportRef.current = null;
     simTransportRef.current = null;
@@ -285,12 +311,19 @@ export const App: React.FC = () => {
   const handleConnectSerial = async () => {
     try {
       setLastSerialError(null);
+      setScanError(null);
       await teardownTransport();
+      // Reset to clean real-hardware state (zero fake simulated sensors)
+      setTelemetry(EMPTY_REAL_TELEMETRY);
+      setDetectedSensorIds([]);
+      setI2cDevices([]);
+      setSystemInfo(null);
       setConnectionState('connecting');
       const transport = new WebSerialTransport({
         onConsole: appendConsole,
         onDisconnect: () => {
           transportRef.current = null;
+          setSensorPolling(false);
           setConnectionState('disconnected');
         },
       });
@@ -370,11 +403,76 @@ export const App: React.FC = () => {
     return () => window.clearInterval(timer);
   }, [simRulesRunning, connectionState, rules, applyRuleActionInSim]);
 
+  const handleReadLiveSensors = useCallback(
+    async (overrideIds?: BuiltinSensorId[], overrideI2C?: ProbedI2CDevice[]) => {
+      const tr = transportRef.current;
+      if (!tr) return;
+      const activeIds =
+        connectionState === 'simulated'
+          ? (['sensor-ultra', 'sensor-color', 'sensor-reflect'] as BuiltinSensorId[])
+          : (overrideIds ?? detectedSensorIds);
+      const devices = overrideI2C ?? i2cDevices;
+      const colorDev = devices.find((d) => d.address === 0x10);
+      const softBus = activeBoard.i2cBuses.find((b) => b.soft) ?? activeBoard.i2cBuses[0];
+
+      try {
+        const readout = await tr.readLiveSensors({
+          ultrasonic: activeIds.includes('sensor-ultra') ? { trig: 3, echo: 2 } : undefined,
+          veml6040: activeIds.includes('sensor-color')
+            ? {
+                sda: colorDev?.sda ?? softBus?.sda ?? 6,
+                scl: colorDev?.scl ?? softBus?.scl ?? 26,
+                address: 0x10,
+              }
+            : undefined,
+          reflectance: activeIds.includes('sensor-reflect')
+            ? { adcPin: activeBoard.adcPins.includes(27) ? 27 : (activeBoard.adcPins[0] ?? 26) }
+            : undefined,
+          buttons: activeBoard.buttons.map((b) => ({ id: b.id, pin: b.pin })),
+        });
+
+        setTelemetry((prev) => {
+          const next = { ...prev, buttons: { ...prev.buttons, ...readout.buttons } };
+          if (readout.ultrasonicCm !== undefined) {
+            next.ultrasonicCm = readout.ultrasonicCm === null ? -1 : readout.ultrasonicCm;
+          }
+          if (readout.colorRaw) {
+            const c = classifyRawColor(readout.colorRaw);
+            next.colorRgb = c.rgb;
+            next.colorLabel = c.label;
+          }
+          if (readout.reflectanceAdc !== undefined) {
+            next.reflectanceAdc = readout.reflectanceAdc === null ? -1 : readout.reflectanceAdc;
+            next.reflectanceIsBlack = next.reflectanceAdc >= 32768;
+          }
+          return next;
+        });
+      } catch (err) {
+        appendConsole({
+          kind: 'err',
+          text: `Sensor read error: ${err instanceof Error ? err.message : String(err)}`,
+        });
+      }
+    },
+    [activeBoard, appendConsole, connectionState, detectedSensorIds, i2cDevices]
+  );
+
+  // Live 1 Hz real-hardware sensor polling when toggled on
+  useEffect(() => {
+    if (!sensorPolling || connectionState !== 'connected') return;
+    void handleReadLiveSensors();
+    const timer = window.setInterval(() => {
+      void handleReadLiveSensors();
+    }, 1100);
+    return () => window.clearInterval(timer);
+  }, [sensorPolling, connectionState, handleReadLiveSensors]);
+
   // Stage 1 Scan
   const handleRunFullScan = async () => {
     const tr = transportRef.current;
     if (!tr) return;
     setIsScanning(true);
+    setScanError(null);
     setStageTab('scan');
     try {
       const [info, devices, files] = await Promise.all([
@@ -387,18 +485,35 @@ export const App: React.FC = () => {
       setInspectedFiles(files);
       setAutoGenericBoard(createAutoDiscoveredProfile(info));
 
+      // Infer only actually present/configured sensors (no fake sensors!)
+      const nextSensors = new Set<BuiltinSensorId>(detectedSensorIds);
+      const allCode = files.map((f) => f.snippet).join('\n').toUpperCase();
+
       if (devices.some((d) => d.address === 0x10)) {
+        nextSensors.add('sensor-color');
         setVerificationMap((prev) => ({ ...prev, 'sensor-color': 'confirmed' }));
       }
+      if (allCode.includes('ULTRASONIC') || allCode.includes('TIME_PULSE_US')) {
+        nextSensors.add('sensor-ultra');
+      }
+      if (allCode.includes('REFLECT') || allCode.includes('ADC(PIN(27')) {
+        nextSensors.add('sensor-reflect');
+      }
+      const nextList = Array.from(nextSensors);
+      setDetectedSensorIds(nextList);
+
       appendConsole({
         kind: 'sys',
-        text: `Stage 1 scan complete: ${info.machine}, ${devices.length} I2C device(s), ${files.length} file(s).`,
+        text: `Stage 1 scan complete: ${info.machine}, ${devices.length} I2C device(s), ${files.length} file(s), ${nextList.length} sensor(s).`,
       });
+
+      if (nextList.length > 0 || activeBoard.buttons.length > 0) {
+        await handleReadLiveSensors(nextList, devices);
+      }
     } catch (err) {
-      appendConsole({
-        kind: 'err',
-        text: `Scan failed: ${err instanceof Error ? err.message : String(err)}`,
-      });
+      const msg = err instanceof Error ? err.message : String(err);
+      setScanError(`Scan failed: ${msg}`);
+      appendConsole({ kind: 'err', text: `Scan failed: ${msg}` });
     } finally {
       setIsScanning(false);
     }
@@ -648,13 +763,17 @@ export const App: React.FC = () => {
   // Stage 2 Photo / BYOK
   const handleAnalyzePhoto = async (imageDataUrl: string, notes: string) => {
     setPhotoError(null);
+    setLastAiError(null);
     setIsAnalyzingPhoto(true);
     try {
       const draft = await analyzeWiringPhotoWithByok(byokSettings, imageDataUrl, activeBoard, notes);
       setWiringDraft(draft);
       appendConsole({ kind: 'sys', text: `BYOK draft received: ${draft.boardGuess}.` });
     } catch (err) {
-      setPhotoError(err instanceof Error ? err.message : String(err));
+      const msg = err instanceof Error ? err.message : String(err);
+      setPhotoError(msg);
+      setLastAiError(msg);
+      appendConsole({ kind: 'err', text: `BYOK Photo Analyze failed: ${msg}` });
     } finally {
       setIsAnalyzingPhoto(false);
     }
@@ -765,6 +884,50 @@ export const App: React.FC = () => {
     clearByokKey();
     setByokSettings((prev) => ({ ...prev, apiKey: '' }));
   };
+
+  const handleToggleManualSensor = (id: BuiltinSensorId) => {
+    setDetectedSensorIds((prev) => {
+      const exists = prev.includes(id);
+      const next = exists ? prev.filter((x) => x !== id) : [...prev, id];
+      if (!exists) {
+        setSelectedPartId(id);
+        setStageTab('hardware');
+        void handleReadLiveSensors(next);
+      }
+      return next;
+    });
+  };
+
+  const debugContext = useMemo<RoboBenchDebugContext>(
+    () => ({
+      locale,
+      board: activeBoard,
+      connectionState,
+      systemInfo,
+      i2cDevices,
+      inspectedFiles,
+      detectedSensorIds,
+      telemetry,
+      recentConsole: consoleEntries,
+      lastSerialError: lastSerialError?.rawMessage ?? null,
+      lastAiError: lastAiError ?? photoError ?? scanError,
+    }),
+    [
+      locale,
+      activeBoard,
+      connectionState,
+      systemInfo,
+      i2cDevices,
+      inspectedFiles,
+      detectedSensorIds,
+      telemetry,
+      consoleEntries,
+      lastSerialError,
+      lastAiError,
+      photoError,
+      scanError,
+    ]
+  );
 
   // Resolve active part title & pins for the Hardware Stage header
   const partMeta = useMemo(() => {
@@ -885,14 +1048,21 @@ export const App: React.FC = () => {
       <div className="workbench-body">
         <PortRail
           board={activeBoard}
+          connectionState={connectionState}
           telemetry={telemetry}
+          detectedSensorIds={detectedSensorIds}
+          i2cDevices={i2cDevices}
           selectedPartId={selectedPartId}
           verificationMap={verificationMap}
           appliedDraftItems={appliedDraftItems}
+          sensorPolling={sensorPolling}
           onSelectPart={(id) => {
             setSelectedPartId(id);
             if (stageTab !== 'hardware') setStageTab('hardware');
           }}
+          onToggleManualSensor={handleToggleManualSensor}
+          onReadSensorsNow={() => void handleReadLiveSensors()}
+          onToggleSensorPolling={() => setSensorPolling((v) => !v)}
         />
 
         <main className="center-stage">
@@ -925,6 +1095,15 @@ export const App: React.FC = () => {
               >
                 <Code2 size={13} />
                 <span>{t.app.tabCode}</span>
+              </button>
+              <button
+                role="tab"
+                aria-selected={stageTab === 'help'}
+                className={`stage-tab ${stageTab === 'help' ? 'active' : ''}`}
+                onClick={() => setStageTab('help')}
+              >
+                <Wrench size={13} />
+                <span>{t.app.tabHelp}</span>
               </button>
               <button
                 role="tab"
@@ -1011,9 +1190,11 @@ export const App: React.FC = () => {
                 {hardwareView === 'parts' ? (
                   <RealisticPartStage
                     board={activeBoard}
+                    connectionState={connectionState}
                     selectedPartId={selectedPartId}
                     telemetry={telemetry}
                     isActive={isActive}
+                    sensorPolling={sensorPolling}
                     verificationMap={verificationMap}
                     appliedDraftItems={appliedDraftItems}
                     onSetVerification={(id, state) =>
@@ -1025,6 +1206,8 @@ export const App: React.FC = () => {
                     onSweepServo={handleSweepServo}
                     onBeepBuzzer={handleBeepBuzzer}
                     onSetNeoPixel={handleSetNeoPixel}
+                    onReadSensorsNow={() => void handleReadLiveSensors()}
+                    onToggleSensorPolling={() => setSensorPolling((v) => !v)}
                   />
                 ) : (
                   <BoardDiagram
@@ -1046,6 +1229,7 @@ export const App: React.FC = () => {
             <ScanAndAiStage
               isActive={isActive}
               isScanning={isScanning}
+              scanError={scanError}
               systemInfo={systemInfo}
               i2cDevices={i2cDevices}
               inspectedFiles={inspectedFiles}
@@ -1104,7 +1288,26 @@ export const App: React.FC = () => {
               />
             ))}
 
-          {/* Stage 4: Calm Overview */}
+          {/* Stage 4: Help, Diagnostics & Context-Aware BYOK AI Chat */}
+          {stageTab === 'help' && (
+            <HelpDebugStage
+              debugContext={debugContext}
+              byokSettings={byokSettings}
+              hasByokKey={hasByokReady}
+              webSerialAllowed={webSerialAllowed}
+              isActive={isActive}
+              onPingRepl={async () => {
+                if (!transportRef.current) throw new Error('Not connected.');
+                return transportRef.current.pingRepl();
+              }}
+              onForceInterrupt={handleEmergencyStop}
+              onOpenByok={() => setByokOpen(true)}
+              onOpenTroubleshooter={() => setTroubleshooterOpen(true)}
+              onRecordAiError={setLastAiError}
+            />
+          )}
+
+          {/* Stage 5: Calm Overview */}
           {stageTab === 'overview' && (
             <div className="stage-scroll">
               <div className="stage-container">

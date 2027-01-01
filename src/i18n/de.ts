@@ -28,6 +28,7 @@ export const de: TranslationDict = {
     tabScanAi: 'Scan & KI',
     tabCode: 'Code',
     tabOverview: 'Übersicht',
+    tabHelp: 'Hilfe & Debug',
     viewParts: 'Komponenten',
     viewSchematic: 'Schaltplan',
     railActuators: 'Aktoren',

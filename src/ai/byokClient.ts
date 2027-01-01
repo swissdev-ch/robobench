@@ -1,24 +1,134 @@
-import type { BoardProfile, ProbedI2CDevice, WiringDraftMapping } from '../boards/types';
+import type {
+  BoardProfile,
+  BoardSystemInfo,
+  InspectedFileInfo,
+  ProbedI2CDevice,
+  WiringDraftMapping,
+} from '../boards/types';
+import type { ConnectionState, ConsoleEntry, LiveTelemetry } from '../serial/types';
 import { AI_PROVIDER_PRESETS, type ByokSettings } from './providers';
+
+export interface AiChatMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  text: string;
+  ts: string;
+}
+
+export interface RoboBenchDebugContext {
+  locale: 'de' | 'en';
+  board: BoardProfile;
+  connectionState: ConnectionState;
+  systemInfo: BoardSystemInfo | null;
+  i2cDevices: ProbedI2CDevice[];
+  inspectedFiles: InspectedFileInfo[];
+  detectedSensorIds: string[];
+  telemetry: LiveTelemetry;
+  recentConsole: ConsoleEntry[];
+  lastSerialError: string | null;
+  lastAiError: string | null;
+}
+
+/**
+ * Downscales large smartphone photos to <= 1280px JPEG so browser Vision API
+ * requests finish in 2-5 seconds instead of stalling on 10 MB base64 payloads.
+ */
+export async function resizeImageForVision(
+  dataUrl: string,
+  maxDimension = 1280,
+  quality = 0.82
+): Promise<string> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        let { width, height } = img;
+        if (width > maxDimension || height > maxDimension) {
+          const ratio = Math.min(maxDimension / width, maxDimension / height);
+          width = Math.max(1, Math.round(width * ratio));
+          height = Math.max(1, Math.round(height * ratio));
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(dataUrl);
+          return;
+        }
+        ctx.drawImage(img, 0, 0, width, height);
+        const compressed = canvas.toDataURL('image/jpeg', quality);
+        resolve(compressed.length < dataUrl.length ? compressed : dataUrl);
+      } catch {
+        resolve(dataUrl);
+      }
+    };
+    img.onerror = () => resolve(dataUrl);
+    img.src = dataUrl;
+  });
+}
+
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit,
+  timeoutMs: number
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      throw new Error(
+        `Request timed out after ${Math.round(timeoutMs / 1000)}s. Check internet connection, model ID, or API quota.`
+      );
+    }
+    throw new Error(
+      `Network / CORS error reaching ${url}: ${err instanceof Error ? err.message : String(err)}`
+    );
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
+function parseProviderError(status: number, rawBody: string): string {
+  try {
+    const parsed = JSON.parse(rawBody) as {
+      error?: { message?: string; status?: string };
+      message?: string;
+    };
+    const msg = parsed.error?.message || parsed.message;
+    if (msg) return `HTTP ${status}: ${msg}`;
+  } catch {
+    // Plain text fallback
+  }
+  return `HTTP ${status}: ${rawBody.slice(0, 260) || 'Empty error body'}`;
+}
 
 async function callProvider(
   settings: ByokSettings,
   prompt: string,
-  imageDataUrl?: string
+  options?: {
+    imageDataUrl?: string;
+    systemInstruction?: string;
+    jsonMode?: boolean;
+    timeoutMs?: number;
+  }
 ): Promise<string> {
   const preset = AI_PROVIDER_PRESETS[settings.provider];
   if (preset.requiresKey && !settings.apiKey.trim()) {
-    throw new Error('Missing BYOK API key. Open BYOK Settings to configure a key.');
+    throw new Error('Missing BYOK API key. Open BYOK Settings to configure and save your key.');
   }
 
   const base = settings.baseUrl.replace(/\/+$/, '');
+  const timeoutMs = options?.timeoutMs ?? (options?.imageDataUrl ? 45000 : 30000);
 
   if (settings.provider === 'gemini') {
-    const url = `${base}/models/${encodeURIComponent(settings.model)}:generateContent`;
+    const url = `${base}/models/${encodeURIComponent(settings.model.trim())}:generateContent`;
     const parts: Array<Record<string, unknown>> = [{ text: prompt }];
 
-    if (imageDataUrl) {
-      const match = /^data:(.+?);base64,(.+)$/.exec(imageDataUrl);
+    if (options?.imageDataUrl) {
+      const match = /^data:(.+?);base64,(.+)$/.exec(options.imageDataUrl);
       if (match && match[1] && match[2]) {
         parts.push({
           inline_data: {
@@ -29,28 +139,52 @@ async function callProvider(
       }
     }
 
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-goog-api-key': settings.apiKey.trim(),
+    const body: Record<string, unknown> = {
+      contents: [{ role: 'user', parts }],
+      generationConfig: {
+        temperature: 0.2,
+        ...(options?.jsonMode ? { responseMimeType: 'application/json' } : {}),
       },
-      body: JSON.stringify({
-        contents: [{ parts }],
-        generationConfig: { temperature: 0.2 },
-      }),
-    });
+    };
+    if (options?.systemInstruction) {
+      body.system_instruction = { parts: [{ text: options.systemInstruction }] };
+    }
+
+    const res = await fetchWithTimeout(
+      url,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': settings.apiKey.trim(),
+        },
+        body: JSON.stringify(body),
+      },
+      timeoutMs
+    );
 
     if (!res.ok) {
       const errText = await res.text();
-      throw new Error(`Gemini API HTTP ${res.status}: ${errText.slice(0, 220)}`);
+      throw new Error(`Gemini API ${parseProviderError(res.status, errText)}`);
     }
 
     const data = (await res.json()) as {
-      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+      candidates?: Array<{
+        finishReason?: string;
+        content?: { parts?: Array<{ text?: string }> };
+      }>;
+      promptFeedback?: { blockReason?: string };
     };
+
+    if (data.promptFeedback?.blockReason) {
+      throw new Error(`Gemini blocked the request: ${data.promptFeedback.blockReason}`);
+    }
+
     const text = data.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('\n') ?? '';
-    if (!text.trim()) throw new Error('Empty response from Gemini API.');
+    if (!text.trim()) {
+      const reason = data.candidates?.[0]?.finishReason ?? 'UNKNOWN';
+      throw new Error(`Empty response from Gemini API (finishReason: ${reason}).`);
+    }
     return text.trim();
   }
 
@@ -67,26 +201,37 @@ async function callProvider(
     headers['X-Title'] = 'RoboBench';
   }
 
-  const content = imageDataUrl
-    ? [
-        { type: 'text', text: prompt },
-        { type: 'image_url', image_url: { url: imageDataUrl } },
-      ]
-    : prompt;
-
-  const res = await fetch(url, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify({
-      model: settings.model,
-      temperature: 0.2,
-      messages: [{ role: 'user', content }],
-    }),
+  const messages: Array<Record<string, unknown>> = [];
+  if (options?.systemInstruction) {
+    messages.push({ role: 'system', content: options.systemInstruction });
+  }
+  messages.push({
+    role: 'user',
+    content: options?.imageDataUrl
+      ? [
+          { type: 'text', text: prompt },
+          { type: 'image_url', image_url: { url: options.imageDataUrl } },
+        ]
+      : prompt,
   });
+
+  const res = await fetchWithTimeout(
+    url,
+    {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        model: settings.model.trim(),
+        temperature: 0.2,
+        messages,
+      }),
+    },
+    timeoutMs
+  );
 
   if (!res.ok) {
     const errText = await res.text();
-    throw new Error(`Provider HTTP ${res.status}: ${errText.slice(0, 220)}`);
+    throw new Error(`Provider ${parseProviderError(res.status, errText)}`);
   }
 
   const data = (await res.json()) as {
@@ -95,6 +240,18 @@ async function callProvider(
   const text = data.choices?.[0]?.message?.content ?? '';
   if (!text.trim()) throw new Error('Empty response from AI provider.');
   return text.trim();
+}
+
+export async function testByokConnection(
+  settings: ByokSettings
+): Promise<{ ok: boolean; latencyMs: number; reply: string }> {
+  const t0 = performance.now();
+  const reply = await callProvider(settings, 'Reply with exactly: OK', { timeoutMs: 18000 });
+  return {
+    ok: true,
+    latencyMs: Math.round(performance.now() - t0),
+    reply: reply.slice(0, 60),
+  };
 }
 
 function extractJsonBlock(raw: string): Record<string, unknown> {
@@ -114,6 +271,8 @@ export async function analyzeWiringPhotoWithByok(
   board: BoardProfile,
   userNotes: string
 ): Promise<WiringDraftMapping> {
+  const compressedImage = await resizeImageForVision(imageDataUrl, 1280, 0.82);
+
   const prompt = `You are a hardware diagnostics assistant for RoboBench (an open MicroPython workbench).
 Analyze the attached wiring photo. The board could be a Cytron Robo Pico, Raspberry Pi Pico, custom shield, breakout modules, or any unlisted MicroPython carrier board.
 Active selected profile hint: ${board.name} (${board.mcu}).
@@ -142,7 +301,11 @@ Rules:
 - Never claim passive wiring is 100% certain; keep confidence realistic (0.35..0.88).
 - Highlight wiring polarity risks, shared-pin conflicts (e.g. GP26), or missing power rails in warnings.`;
 
-  const raw = await callProvider(settings, prompt, imageDataUrl);
+  const raw = await callProvider(settings, prompt, {
+    imageDataUrl: compressedImage,
+    jsonMode: true,
+    timeoutMs: 45000,
+  });
   const parsed = extractJsonBlock(raw);
 
   const rawAssignments = Array.isArray(parsed.pinAssignments) ? parsed.pinAssignments : [];
@@ -165,7 +328,6 @@ Rules:
       pins,
       confidence: Math.max(0, Math.min(1, Number(obj.confidence ?? 0.55))),
       notes: String(obj.notes ?? ''),
-      // Critical invariant: AI guesses NEVER start verified
       verification: 'unverified' as const,
     };
   });
@@ -313,4 +475,151 @@ Return ONLY valid MicroPython code (no markdown code fences).`;
 
   const raw = await callProvider(settings, prompt);
   return raw.replace(/^```(?:python)?\s*/i, '').replace(/```\s*$/i, '').trim();
+}
+
+/**
+ * Hidden system context prompt injected into BYOK Debug Chat so the AI understands
+ * RoboBench's entire architecture, Cytron Robo Pico pinouts, and the user's live diagnostics.
+ */
+export function buildRoboBenchSystemPrompt(ctx: RoboBenchDebugContext): string {
+  const langRule =
+    ctx.locale === 'de'
+      ? 'Respond clearly and concisely in German (Schweizer/Standard-Deutsch, clear engineering style).'
+      : 'Respond clearly and concisely in English (clear engineering style).';
+
+  const recentLogs = ctx.recentConsole
+    .slice(-14)
+    .map((e) => `[${e.ts} ${e.kind}] ${e.text}`)
+    .join('\n');
+
+  return `You are the built-in Hardware & MicroPython Debugging Assistant inside **RoboBench** (https://robobench.web.app, open-source by SwissDev).
+
+## About RoboBench (Purpose & Architecture)
+- RoboBench is a browser-based Hardware Test & MicroPython Workbench for the **Cytron Robo Pico / Raspberry Pi Pico** (and extensible custom/generic MicroPython boards).
+- Communication uses the browser **Web Serial API** directly over USB (115200 baud, DTR=HIGH, Raw REPL with Ctrl-C + Ctrl-A/Ctrl-D and framed __RB_BEGIN__/__RB_END__ JSON so probes stay isolated from user console output).
+- **3-Stage Hardware Detection**:
+  1. Stage 1 (Auto-Scan): Runs isolated MicroPython probes for os.uname(), SoftI2C/I2C bus scan + WHO_AM_I register lookup, filesystem inspection (boot.py/main.py/config.py/lib/), and live GPIO/ADC baseline-vs-delta scanning.
+  2. Stage 2 (Photo + BYOK AI): Analyzes wiring photos and produces an UNVERIFIED draft mapping.
+  3. Stage 3 (1-Click Live Verification): Pulse motors, sweep servos, read live sensors, or check delta to confirm mappings.
+- **Important Hardware Truth**:
+  - Passive sensors (HC-SR04 Ultrasonic, IR reflectance line sensors, DC motors, servos) CANNOT self-identify over GPIO. Only I2C devices (like VEML6040 @ 0x10) respond to an I2C bus scan.
+  - On Cytron Robo Pico: M1=GP8/GP9, M2=GP10/GP11, Servos S1..S4=GP12..GP15, NeoPixel=GP18 (x2), Buttons=GP20/GP21 (active-low pull-up), Buzzer=GP22.
+  - Grove ports on Robo Pico: Grove1=GP0/1, Grove2=GP2/3 (Ultrasonic TRIG=GP3/ECHO=GP2), Grove3=GP4/5 (I2C0/Maker), Grove4=GP16/17, Grove5=GP6/26 (requires SoftI2C because GP26 is NOT hardware SCL!), Grove6=GP26/27 (IR Reflectance on GP27/ADC1 — shares GP26 with Grove5!), Grove7=GP7/28.
+  - Common pitfalls: Thonny/VS Code holding the COM port open; charge-only Micro-USB cable; Pico in RPI-RP2 BOOTSEL mode without MicroPython .uf2; Servo plug reversed (Brown=GND, Red=+V, Orange=Signal); Ultrasonic TRIG/ECHO swapped; shared GP26 conflict between Grove 5 and Grove 6.
+- **Programming Modes**: Scratch-style Visual Blocks (Code -> Blocks), MicroPython editor (Code -> MicroPython), and Rules Drawer (top bar -> Rules).
+
+## Live User Session Diagnostics (Read-Only Context)
+- Active Board Profile: ${ctx.board.name} (${ctx.board.id} / ${ctx.board.mcu})
+- Connection State: ${ctx.connectionState}
+- Board os.uname(): ${ctx.systemInfo ? `${ctx.systemInfo.machine} | ${ctx.systemInfo.implementation}` : 'Not scanned yet'}
+- Detected I2C Devices: ${ctx.i2cDevices.length > 0 ? ctx.i2cDevices.map((d) => `${d.hexAddress} (${d.knownName ?? 'Unknown'}) on GP${d.sda}/GP${d.scl}`).join('; ') : 'None detected / not scanned'}
+- Active / Detected Sensors in Rail: ${ctx.detectedSensorIds.length > 0 ? ctx.detectedSensorIds.join(', ') : 'None enabled yet'}
+- Inspected Files: ${ctx.inspectedFiles.length > 0 ? ctx.inspectedFiles.map((f) => `${f.path} (pins: ${f.pinHints.join(',')})`).join('; ') : 'None'}
+- Last Serial Error: ${ctx.lastSerialError ?? 'None'}
+- Last AI Error: ${ctx.lastAiError ?? 'None'}
+- Recent Serial REPL Console Logs:
+${recentLogs || '(empty)'}
+
+## Assistant Rules
+- ${langRule}
+- Give concrete, actionable step-by-step debugging advice grounded in the live diagnostics above (quote exact tracebacks or missing steps when visible).
+- When suggesting MicroPython snippets, keep them short, safe (motor PWM zero on exit), and matched to the active board's GPIO pins.
+- Never pretend an unverified/unconnected sensor is active. Remind the user to run Scan Hardware or enable/read passive sensors in Hardware/Scan if needed.`;
+}
+
+export async function chatWithRoboBenchAi(
+  settings: ByokSettings,
+  history: AiChatMessage[],
+  userMessage: string,
+  context: RoboBenchDebugContext
+): Promise<string> {
+  const preset = AI_PROVIDER_PRESETS[settings.provider];
+  if (preset.requiresKey && !settings.apiKey.trim()) {
+    throw new Error('Missing BYOK API key. Open BYOK Settings to configure and save your key.');
+  }
+
+  const systemPrompt = buildRoboBenchSystemPrompt(context);
+  const base = settings.baseUrl.replace(/\/+$/, '');
+  const recentHistory = history.slice(-10);
+
+  if (settings.provider === 'gemini') {
+    const url = `${base}/models/${encodeURIComponent(settings.model.trim())}:generateContent`;
+    const contents = [
+      ...recentHistory.map((m) => ({
+        role: m.role === 'assistant' ? 'model' : 'user',
+        parts: [{ text: m.text }],
+      })),
+      { role: 'user', parts: [{ text: userMessage }] },
+    ];
+
+    const res = await fetchWithTimeout(
+      url,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': settings.apiKey.trim(),
+        },
+        body: JSON.stringify({
+          system_instruction: { parts: [{ text: systemPrompt }] },
+          contents,
+          generationConfig: { temperature: 0.3 },
+        }),
+      },
+      35000
+    );
+
+    if (!res.ok) {
+      const errText = await res.text();
+      throw new Error(`Gemini API ${parseProviderError(res.status, errText)}`);
+    }
+
+    const data = (await res.json()) as {
+      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+    };
+    const text = data.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('\n') ?? '';
+    if (!text.trim()) throw new Error('Empty reply from Gemini API.');
+    return text.trim();
+  }
+
+  // OpenAI-compatible chat path
+  const url = `${base}/chat/completions`;
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (settings.apiKey.trim()) headers.Authorization = `Bearer ${settings.apiKey.trim()}`;
+  if (settings.provider === 'openrouter') {
+    headers['HTTP-Referer'] = window.location.origin;
+    headers['X-Title'] = 'RoboBench';
+  }
+
+  const messages = [
+    { role: 'system', content: systemPrompt },
+    ...recentHistory.map((m) => ({ role: m.role, content: m.text })),
+    { role: 'user', content: userMessage },
+  ];
+
+  const res = await fetchWithTimeout(
+    url,
+    {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        model: settings.model.trim(),
+        temperature: 0.3,
+        messages,
+      }),
+    },
+    35000
+  );
+
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`Provider ${parseProviderError(res.status, errText)}`);
+  }
+
+  const data = (await res.json()) as {
+    choices?: Array<{ message?: { content?: string } }>;
+  };
+  const text = data.choices?.[0]?.message?.content ?? '';
+  if (!text.trim()) throw new Error('Empty reply from AI provider.');
+  return text.trim();
 }

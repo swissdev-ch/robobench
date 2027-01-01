@@ -14,6 +14,11 @@ print("${PROBE_START_MARKER}" + _rb_json.dumps(_rb_run()) + "${PROBE_END_MARKER}
 `;
 }
 
+export function buildReplPingProbe(): string {
+  return wrapFramedProbe(`import time
+return {"pong": True, "ticks_ms": time.ticks_ms()}`);
+}
+
 export function buildSystemInfoProbe(): string {
   return wrapFramedProbe(`import os, sys
 u = os.uname()
@@ -30,18 +35,22 @@ return {
 }
 
 export function buildI2CScanProbe(board: BoardProfile): string {
-  const busesJson = JSON.stringify(
-    board.i2cBuses.map((b) => ({
-      id: b.id,
-      sda: b.sda,
-      scl: b.scl,
-      soft: b.soft,
-      freq: b.freq,
-    }))
+  // Always decode JSON string inside Python via _rb_json.loads() so JS booleans (true/false)
+  // never cause NameError: name 'false' isn't defined in MicroPython!
+  const busesJsonStringLiteral = JSON.stringify(
+    JSON.stringify(
+      board.i2cBuses.map((b) => ({
+        id: b.id,
+        sda: b.sda,
+        scl: b.scl,
+        soft: b.soft,
+        freq: b.freq,
+      }))
+    )
   );
 
   return wrapFramedProbe(`from machine import Pin, SoftI2C
-buses = ${busesJson}
+buses = _rb_json.loads(${busesJsonStringLiteral})
 found = []
 probe_regs = (0x00, 0x0F, 0x75, 0xC0, 0xD0)
 for b in buses:
@@ -108,25 +117,82 @@ return {"files": files}`);
 }
 
 export function buildPinSampleProbe(board: BoardProfile): string {
-  const adcPins = JSON.stringify(board.adcPins);
-  const gpioPins = JSON.stringify(
-    board.digitalPins.filter((p) => !board.adcPins.includes(p)).slice(0, 16)
+  const adcJsonLit = JSON.stringify(JSON.stringify(board.adcPins));
+  const gpioJsonLit = JSON.stringify(
+    JSON.stringify(board.digitalPins.filter((p) => !board.adcPins.includes(p)).slice(0, 16))
   );
   return wrapFramedProbe(`from machine import Pin, ADC
 samples = []
-for p in ${adcPins}:
+for p in _rb_json.loads(${adcJsonLit}):
     try:
         val = ADC(Pin(p)).read_u16()
         samples.append({"pin": p, "mode": "ADC", "value": val})
     except Exception:
         pass
-for p in ${gpioPins}:
+for p in _rb_json.loads(${gpioJsonLit}):
     try:
         val = Pin(p, Pin.IN).value()
         samples.append({"pin": p, "mode": "GPIO", "value": val})
     except Exception:
         pass
 return {"samples": samples}`);
+}
+
+export interface LiveSensorProbeConfig {
+  ultrasonic?: { trig: number; echo: number };
+  veml6040?: { sda: number; scl: number; address: number };
+  reflectance?: { adcPin: number };
+  buttons: Array<{ id: string; pin: number }>;
+}
+
+export function buildLiveSensorReadProbe(cfg: LiveSensorProbeConfig): string {
+  const cfgLit = JSON.stringify(JSON.stringify(cfg));
+  return wrapFramedProbe(`from machine import Pin, ADC, SoftI2C, time_pulse_us
+import time
+cfg = _rb_json.loads(${cfgLit})
+out = {"buttons": {}}
+
+for b in cfg.get("buttons", []):
+    try:
+        out["buttons"][b["id"]] = (Pin(b["pin"], Pin.IN, Pin.PULL_UP).value() == 0)
+    except Exception:
+        pass
+
+u = cfg.get("ultrasonic")
+if u:
+    try:
+        trig = Pin(u["trig"], Pin.OUT)
+        echo = Pin(u["echo"], Pin.IN)
+        trig.value(0); time.sleep_us(2)
+        trig.value(1); time.sleep_us(10)
+        trig.value(0)
+        dur = time_pulse_us(echo, 1, 25000)
+        out["ultrasonicCm"] = None if dur < 0 else round((dur * 0.0343) / 2.0, 1)
+    except Exception:
+        out["ultrasonicCm"] = None
+
+c = cfg.get("veml6040")
+if c:
+    try:
+        i2c = SoftI2C(sda=Pin(c["sda"]), scl=Pin(c["scl"]), freq=100000, timeout=25000)
+        addr = c["address"]
+        i2c.writeto_mem(addr, 0x00, b'\\x00\\x00')
+        time.sleep_ms(45)
+        r = int.from_bytes(i2c.readfrom_mem(addr, 0x08, 2), 'little')
+        g = int.from_bytes(i2c.readfrom_mem(addr, 0x09, 2), 'little')
+        b = int.from_bytes(i2c.readfrom_mem(addr, 0x0A, 2), 'little')
+        out["colorRaw"] = [r, g, b]
+    except Exception:
+        out["colorRaw"] = None
+
+ref = cfg.get("reflectance")
+if ref:
+    try:
+        out["reflectanceAdc"] = ADC(Pin(ref["adcPin"])).read_u16()
+    except Exception:
+        out["reflectanceAdc"] = None
+
+return out`);
 }
 
 export function buildMotorSafeZeroScript(board: BoardProfile): string {

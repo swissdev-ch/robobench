@@ -5,8 +5,9 @@ import type {
   ProbedI2CDevice,
 } from '../boards/types';
 import { matchKnownI2CDevice } from '../probes/i2cRegistry';
-import { parsePythonHints } from '../probes/probeScripts';
+import { parsePythonHints, type LiveSensorProbeConfig } from '../probes/probeScripts';
 import type {
+  LiveSensorReadout,
   LiveTelemetry,
   MicroPythonTransport,
   RawPinSample,
@@ -254,6 +255,27 @@ export class SimulatedPicoTransport implements MicroPythonTransport {
       version: 'v1.25.0-preview on 2026-04-12',
       machine: 'Generic RP2040 Carrier Board',
       implementation: 'micropython 1.25.0',
+    };
+  }
+
+  async pingRepl(): Promise<{ ok: boolean; latencyMs: number }> {
+    await new Promise((r) => setTimeout(r, 45));
+    return { ok: true, latencyMs: 45 };
+  }
+
+  async readLiveSensors(cfg: LiveSensorProbeConfig): Promise<LiveSensorReadout> {
+    await new Promise((r) => setTimeout(r, 40));
+    return {
+      ultrasonicCm: cfg.ultrasonic ? this.telemetry.ultrasonicCm : undefined,
+      colorRaw: cfg.veml6040
+        ? [
+            this.telemetry.colorRgb[0] * 12,
+            this.telemetry.colorRgb[1] * 12,
+            this.telemetry.colorRgb[2] * 12,
+          ]
+        : undefined,
+      reflectanceAdc: cfg.reflectance ? this.telemetry.reflectanceAdc : undefined,
+      buttons: { ...this.telemetry.buttons },
     };
   }
 

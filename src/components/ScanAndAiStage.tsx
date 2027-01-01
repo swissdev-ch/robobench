@@ -14,6 +14,7 @@ import { useI18n } from '../i18n';
 interface ScanAndAiStageProps {
   isActive: boolean;
   isScanning: boolean;
+  scanError: string | null;
   systemInfo: BoardSystemInfo | null;
   i2cDevices: ProbedI2CDevice[];
   inspectedFiles: InspectedFileInfo[];
@@ -40,6 +41,7 @@ interface ScanAndAiStageProps {
 export const ScanAndAiStage: React.FC<ScanAndAiStageProps> = ({
   isActive,
   isScanning,
+  scanError,
   systemInfo,
   i2cDevices,
   inspectedFiles,
@@ -139,6 +141,12 @@ export const ScanAndAiStage: React.FC<ScanAndAiStageProps> = ({
                 <span>{isScanning ? t.scan.scanning : t.scan.runFullScan}</span>
               </button>
             </div>
+
+            {scanError && (
+              <div className="notice-box warn mono" style={{ fontSize: 11.5, whiteSpace: 'pre-wrap' }}>
+                {scanError}
+              </div>
+            )}
 
             {/* I2C Bus & WHO_AM_I */}
             <div className="section-block">

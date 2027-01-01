@@ -4,9 +4,17 @@ import type {
   InspectedFileInfo,
   ProbedI2CDevice,
 } from '../boards/types';
+import type { LiveSensorProbeConfig } from '../probes/probeScripts';
 
 export type ConnectionState = 'disconnected' | 'connecting' | 'connected' | 'simulated';
 export type SimScenarioId = 'robo-pico-wro' | 'generic-rp2040';
+
+export interface LiveSensorReadout {
+  ultrasonicCm?: number | null;
+  colorRaw?: [number, number, number] | null;
+  reflectanceAdc?: number | null;
+  buttons: Record<string, boolean>;
+}
 
 export interface ConsoleEntry {
   id: string;
@@ -57,6 +65,8 @@ export interface MicroPythonTransport {
   runSnippet(code: string): Promise<string>;
   uploadFile(path: string, content: string): Promise<void>;
   readSystemInfo(): Promise<BoardSystemInfo>;
+  pingRepl(): Promise<{ ok: boolean; latencyMs: number }>;
+  readLiveSensors(cfg: LiveSensorProbeConfig): Promise<LiveSensorReadout>;
   scanI2C(board: BoardProfile): Promise<ProbedI2CDevice[]>;
   probeI2CRegisters(sda: number, scl: number, address: number): Promise<Record<string, string>>;
   inspectFilesystem(): Promise<InspectedFileInfo[]>;

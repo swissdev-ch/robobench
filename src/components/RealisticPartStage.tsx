@@ -1,14 +1,16 @@
 import React from 'react';
-import { Check, Square, Volume2, X, Zap } from 'lucide-react';
+import { Check, Radio, RefreshCw, Square, Volume2, X, Zap } from 'lucide-react';
 import type { BoardProfile, DraftPinAssignment, VerificationState } from '../boards/types';
 import { useI18n } from '../i18n';
-import type { LiveTelemetry } from '../serial/types';
+import type { ConnectionState, LiveTelemetry } from '../serial/types';
 
 interface RealisticPartStageProps {
   board: BoardProfile;
+  connectionState: ConnectionState;
   selectedPartId: string;
   telemetry: LiveTelemetry;
   isActive: boolean;
+  sensorPolling: boolean;
   verificationMap: Record<string, VerificationState>;
   appliedDraftItems: DraftPinAssignment[];
   onSetVerification: (id: string, state: VerificationState) => void;
@@ -18,13 +20,17 @@ interface RealisticPartStageProps {
   onSweepServo: (servoId: string) => void;
   onBeepBuzzer: () => void;
   onSetNeoPixel: (rgb: [number, number, number]) => void;
+  onReadSensorsNow: () => void;
+  onToggleSensorPolling: () => void;
 }
 
 export const RealisticPartStage: React.FC<RealisticPartStageProps> = ({
   board,
+  connectionState,
   selectedPartId,
   telemetry,
   isActive,
+  sensorPolling,
   verificationMap,
   appliedDraftItems,
   onSetVerification,
@@ -34,8 +40,27 @@ export const RealisticPartStage: React.FC<RealisticPartStageProps> = ({
   onSweepServo,
   onBeepBuzzer,
   onSetNeoPixel,
+  onReadSensorsNow,
+  onToggleSensorPolling,
 }) => {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
+
+  const renderSensorReadButtons = () =>
+    connectionState === 'connected' ? (
+      <div className="flex-row" style={{ gap: 6 }}>
+        <button className="btn btn-sm" onClick={onReadSensorsNow}>
+          <RefreshCw size={11} />
+          <span>{locale === 'de' ? 'Jetzt lesen' : 'Read Now'}</span>
+        </button>
+        <button
+          className={`btn btn-sm ${sensorPolling ? 'btn-active' : 'btn-ghost'}`}
+          onClick={onToggleSensorPolling}
+        >
+          <Radio size={11} />
+          <span>{sensorPolling ? 'Live 1Hz ON' : 'Live 1Hz'}</span>
+        </button>
+      </div>
+    ) : null;
 
   const motor = board.motors.find((m) => m.id === selectedPartId);
   const servo = board.servos.find((s) => s.id === selectedPartId);
@@ -503,9 +528,12 @@ export const RealisticPartStage: React.FC<RealisticPartStageProps> = ({
         </div>
 
         <div className="part-control-bar">
-          <span className="mono" style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-            HC-SR04 · {cm.toFixed(1)} cm ({closeAlert ? '< 20 cm TRIGGER' : 'CLEAR'})
-          </span>
+          <div className="flex-row" style={{ gap: 10 }}>
+            <span className="mono" style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+              HC-SR04 · {telemetry.ultrasonicCm >= 0 ? `${cm.toFixed(1)} cm` : 'No echo'}
+            </span>
+            {renderSensorReadButtons()}
+          </div>
           {renderConfirmToggle('sensor-ultra', 'unverified')}
         </div>
       </>
@@ -570,9 +598,12 @@ export const RealisticPartStage: React.FC<RealisticPartStageProps> = ({
         </div>
 
         <div className="part-control-bar">
-          <span className="mono" style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-            SoftI2C GP6 (SDA) / GP26 (SCL) · RGB({r}, {g}, {b})
-          </span>
+          <div className="flex-row" style={{ gap: 10 }}>
+            <span className="mono" style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+              SoftI2C GP6/GP26 · RGB({r}, {g}, {b})
+            </span>
+            {renderSensorReadButtons()}
+          </div>
           {renderConfirmToggle('sensor-color', 'unverified')}
         </div>
       </>
@@ -659,9 +690,12 @@ export const RealisticPartStage: React.FC<RealisticPartStageProps> = ({
         </div>
 
         <div className="part-control-bar">
-          <span className="mono" style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-            Grove 6 · GP27 (ADC1) · {telemetry.reflectanceAdc} / 65535
-          </span>
+          <div className="flex-row" style={{ gap: 10 }}>
+            <span className="mono" style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+              Grove 6 · GP27 (ADC1) · {telemetry.reflectanceAdc >= 0 ? `${telemetry.reflectanceAdc} / 65535` : '—'}
+            </span>
+            {renderSensorReadButtons()}
+          </div>
           {renderConfirmToggle('sensor-reflect', 'unverified')}
         </div>
       </>
