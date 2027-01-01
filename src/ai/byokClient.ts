@@ -196,24 +196,29 @@ function parseProviderError(status: number, rawBody: string): string {
   return `HTTP ${status}: ${rawBody.slice(0, 260) || 'Empty error body'}`;
 }
 
+type ThinkingStrategy = 'primary' | 'low_level' | 'none';
+
 function buildGeminiGenerationConfig(
   model: string,
   temperature: number,
   jsonMode?: boolean,
-  includeThinkingCap = true
+  thinkingStrategy: ThinkingStrategy = 'primary'
 ): Record<string, unknown> {
   const cfg: Record<string, unknown> = {
     temperature,
-    maxOutputTokens: jsonMode ? 2048 : 1400,
+    maxOutputTokens: jsonMode ? 4096 : 3072,
   };
   if (jsonMode) {
     cfg.responseMimeType = 'application/json';
   }
-  if (includeThinkingCap) {
+  if (thinkingStrategy === 'low_level') {
+    cfg.thinkingConfig = { thinkingLevel: 'low', includeThoughts: false };
+    return cfg;
+  }
+  if (thinkingStrategy === 'primary') {
     const lower = model.toLowerCase();
-    // Gemini Helium, Gemini 4, and Gemini 3.x models use thinkingLevel (default HIGH can take 60s+!).
-    // Set MINIMAL (or LOW for carbon/pro) for fast interactive workbench responses.
-    // sendGeminiRequest automatically retries without thinkingConfig if a model rejects it.
+    // Gemini Helium, Gemini 4, and Gemini 3.x models use lowercase thinkingLevel
+    // ("minimal" | "low" | "medium" | "high" | "xhigh") + includeThoughts: false.
     if (
       lower.includes('helium') ||
       lower.includes('hydrogen') ||
@@ -224,7 +229,11 @@ function buildGeminiGenerationConfig(
       lower.includes('gemini-3')
     ) {
       cfg.thinkingConfig = {
-        thinkingLevel: lower.includes('carbon') || lower.includes('pro') ? 'LOW' : 'MINIMAL',
+        thinkingLevel:
+          lower.includes('carbon') || lower.includes('pro') || lower.includes('neon')
+            ? 'low'
+            : 'minimal',
+        includeThoughts: false,
       };
     } else if (lower.includes('pro')) {
       cfg.thinkingConfig = { thinkingBudget: 512 };
@@ -249,14 +258,14 @@ async function sendGeminiRequest(
   const model = settings.model.trim();
   const url = `${base}/models/${encodeURIComponent(model)}:generateContent`;
 
-  const makeRequest = async (includeThinkingCap: boolean): Promise<Response> => {
+  const makeRequest = async (strategy: ThinkingStrategy): Promise<Response> => {
     const body: Record<string, unknown> = {
       contents,
       generationConfig: buildGeminiGenerationConfig(
         model,
         options.temperature,
         options.jsonMode,
-        includeThinkingCap
+        strategy
       ),
     };
     if (options.systemInstruction) {
@@ -276,12 +285,20 @@ async function sendGeminiRequest(
     );
   };
 
-  let res = await makeRequest(true);
+  let res = await makeRequest('primary');
   if (!res.ok && res.status === 400) {
     const firstErr = await res.text();
     if (firstErr.toLowerCase().includes('thinking')) {
-      // Fallback for models that do not support thinkingConfig
-      res = await makeRequest(false);
+      // Some models reject "minimal" but accept "low"; try "low" before omitting thinkingConfig
+      res = await makeRequest('low_level');
+      if (!res.ok && res.status === 400) {
+        const secondErr = await res.text();
+        if (secondErr.toLowerCase().includes('thinking')) {
+          res = await makeRequest('none');
+        } else {
+          throw new Error(`Gemini API ${parseProviderError(res.status, secondErr)}`);
+        }
+      }
     } else {
       throw new Error(`Gemini API ${parseProviderError(res.status, firstErr)}`);
     }
@@ -801,34 +818,64 @@ export async function chatWithRoboBenchAi(
   const compressedImage = imageDataUrl ? await resizeImageForVision(imageDataUrl, 896, 0.76) : undefined;
 
   if (settings.provider === 'gemini') {
-    const userParts: Array<Record<string, unknown>> = [
-      { text: userMessage || (context.locale === 'de' ? 'Bitte analysiere dieses Bild.' : 'Please analyze this image.') },
-    ];
-    if (compressedImage) {
-      const match = /^data:(.+?);base64,(.+)$/.exec(compressedImage);
-      if (match && match[1] && match[2]) {
-        userParts.push({
-          inlineData: {
-            mimeType: match[1],
-            data: match[2],
-          },
-        });
+    const toGeminiParts = async (
+      text: string,
+      imgUrl?: string
+    ): Promise<Array<Record<string, unknown>>> => {
+      const parts: Array<Record<string, unknown>> = [
+        {
+          text:
+            text ||
+            (context.locale === 'de' ? 'Bitte analysiere dieses Bild.' : 'Please analyze this image.'),
+        },
+      ];
+      if (imgUrl) {
+        const comp = await resizeImageForVision(imgUrl, 896, 0.76);
+        const match = /^data:(.+?);base64,(.+)$/.exec(comp);
+        if (match && match[1] && match[2]) {
+          parts.push({
+            inlineData: {
+              mimeType: match[1],
+              data: match[2],
+            },
+          });
+        }
+      }
+      return parts;
+    };
+
+    // Preserve conversation context (including recent images) and merge consecutive same-role
+    // turns so Gemini never rejects consecutive user messages after a retry.
+    const rawTurns: Array<{ role: 'user' | 'model'; parts: Array<Record<string, unknown>> }> = [];
+    for (let i = 0; i < recentHistory.length; i++) {
+      const m = recentHistory[i]!;
+      // Keep image context for the last 2 messages in history so "Try again" / follow-ups still see it
+      const keepImg = i >= recentHistory.length - 2 ? m.imageDataUrl : undefined;
+      rawTurns.push({
+        role: m.role === 'assistant' ? 'model' : 'user',
+        parts: await toGeminiParts(m.text, keepImg),
+      });
+    }
+    rawTurns.push({
+      role: 'user',
+      parts: await toGeminiParts(userMessage, compressedImage),
+    });
+
+    const contents: Array<{ role: 'user' | 'model'; parts: Array<Record<string, unknown>> }> = [];
+    for (const turn of rawTurns) {
+      const prev = contents[contents.length - 1];
+      if (prev && prev.role === turn.role) {
+        prev.parts.push(...turn.parts);
+      } else {
+        contents.push({ role: turn.role, parts: [...turn.parts] });
       }
     }
-
-    const contents = [
-      ...recentHistory.map((m) => ({
-        role: m.role === 'assistant' ? 'model' : 'user',
-        parts: [{ text: m.text }],
-      })),
-      { role: 'user', parts: userParts },
-    ];
 
     return sendGeminiRequest(settings, contents, {
       systemInstruction: systemPrompt,
       temperature: 0.3,
       jsonMode: false,
-      timeoutMs: compressedImage ? 90000 : 60000,
+      timeoutMs: 120000,
     });
   }
 

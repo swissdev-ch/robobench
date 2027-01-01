@@ -25,6 +25,8 @@ import { MarkdownRenderer } from './MarkdownRenderer';
 
 interface AiChatDrawerProps {
   open: boolean;
+  messages: AiChatMessage[];
+  onChangeMessages: React.Dispatch<React.SetStateAction<AiChatMessage[]>>;
   debugContext: RoboBenchDebugContext;
   byokSettings: ByokSettings;
   hasByokKey: boolean;
@@ -37,6 +39,8 @@ interface AiChatDrawerProps {
 
 export const AiChatDrawer: React.FC<AiChatDrawerProps> = ({
   open,
+  messages,
+  onChangeMessages,
   debugContext,
   byokSettings,
   hasByokKey,
@@ -49,7 +53,6 @@ export const AiChatDrawer: React.FC<AiChatDrawerProps> = ({
   const { locale, t } = useI18n();
   const isDe = locale === 'de';
 
-  const [messages, setMessages] = useState<AiChatMessage[]>([]);
   const [input, setInput] = useState('');
   const [attachedImage, setAttachedImage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -149,7 +152,7 @@ export const AiChatDrawer: React.FC<AiChatDrawerProps> = ({
       ts: new Date().toTimeString().slice(0, 8),
     };
     const nextHistory = [...messages, userMsg];
-    setMessages(nextHistory);
+    onChangeMessages(nextHistory);
     setInput('');
     setAttachedImage(null);
     setBusy(true);
@@ -165,7 +168,7 @@ export const AiChatDrawer: React.FC<AiChatDrawerProps> = ({
       onRecordAiError(null);
       const { cleanText, actions } = parseAiMessageActions(rawReply);
       const msgId = `a-${Date.now()}`;
-      setMessages([
+      onChangeMessages([
         ...nextHistory,
         {
           id: msgId,
@@ -212,7 +215,7 @@ export const AiChatDrawer: React.FC<AiChatDrawerProps> = ({
               type="button"
               className="btn btn-icon-sm btn-ghost"
               onClick={() => {
-                setMessages([]);
+                onChangeMessages([]);
                 setError(null);
               }}
               title={isDe ? 'Chat leeren' : 'Clear chat'}
@@ -483,9 +486,7 @@ export const AiChatDrawer: React.FC<AiChatDrawerProps> = ({
             onKeyDown={handleKeyDown}
             onPaste={handlePaste}
             placeholder={
-              isDe
-                ? 'Frage stellen oder Foto posten...'
-                : 'Ask a question or post a photo...'
+              isDe ? 'Frage eingeben...' : 'Enter your question...'
             }
           />
 

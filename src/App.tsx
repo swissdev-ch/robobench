@@ -14,6 +14,7 @@ import {
   analyzeWiringPhotoWithByok,
   createDemoWiringDraft,
   suggestDriverWithByok,
+  type AiChatMessage,
   type AiCustomPart,
   type RoboBenchAiAction,
   type RoboBenchDebugContext,
@@ -336,6 +337,7 @@ export const App: React.FC = () => {
   const [wiringDraft, setWiringDraft] = useState<WiringDraftMapping | null>(null);
   const [appliedDraftItems, setAppliedDraftItems] = useState<DraftPinAssignment[]>([]);
   const [customAiParts, setCustomAiParts] = useState<AiCustomPart[]>([]);
+  const [aiChatMessages, setAiChatMessages] = useState<AiChatMessage[]>([]);
   const [isAnalyzingPhoto, setIsAnalyzingPhoto] = useState(false);
   const [photoError, setPhotoError] = useState<string | null>(null);
 
@@ -1704,6 +1706,8 @@ export const App: React.FC = () => {
           {aiChatOpen && (
             <AiChatDrawer
               open={aiChatOpen}
+              messages={aiChatMessages}
+              onChangeMessages={setAiChatMessages}
               debugContext={debugContext}
               byokSettings={byokSettings}
               hasByokKey={hasByokReady}
