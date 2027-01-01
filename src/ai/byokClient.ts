@@ -150,6 +150,114 @@ function parseProviderError(status: number, rawBody: string): string {
   return `HTTP ${status}: ${rawBody.slice(0, 260) || 'Empty error body'}`;
 }
 
+function buildGeminiGenerationConfig(
+  model: string,
+  temperature: number,
+  jsonMode?: boolean,
+  includeThinkingCap = true
+): Record<string, unknown> {
+  const cfg: Record<string, unknown> = {
+    temperature,
+    maxOutputTokens: jsonMode ? 2048 : 1400,
+  };
+  if (jsonMode) {
+    cfg.responseMimeType = 'application/json';
+  }
+  if (includeThinkingCap) {
+    const lower = model.toLowerCase();
+    // Gemini 2.5 models default to dynamic deep thinking which can take 40-90s on free tier.
+    // Disable thinking on 2.5-flash (0) or cap lightly on 2.5-pro (512) for fast 1-4s responses.
+    if (lower.includes('2.5') && lower.includes('flash')) {
+      cfg.thinkingConfig = { thinkingBudget: 0 };
+    } else if (lower.includes('2.5') && lower.includes('pro')) {
+      cfg.thinkingConfig = { thinkingBudget: 512 };
+    }
+  }
+  return cfg;
+}
+
+async function sendGeminiRequest(
+  settings: ByokSettings,
+  contents: Array<Record<string, unknown>>,
+  options: {
+    systemInstruction?: string;
+    temperature: number;
+    jsonMode?: boolean;
+    timeoutMs: number;
+  }
+): Promise<string> {
+  const base = settings.baseUrl.replace(/\/+$/, '');
+  const model = settings.model.trim();
+  const url = `${base}/models/${encodeURIComponent(model)}:generateContent`;
+
+  const makeRequest = async (includeThinkingCap: boolean): Promise<Response> => {
+    const body: Record<string, unknown> = {
+      contents,
+      generationConfig: buildGeminiGenerationConfig(
+        model,
+        options.temperature,
+        options.jsonMode,
+        includeThinkingCap
+      ),
+    };
+    if (options.systemInstruction) {
+      body.systemInstruction = { parts: [{ text: options.systemInstruction }] };
+    }
+    return fetchWithTimeout(
+      url,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': settings.apiKey.trim(),
+        },
+        body: JSON.stringify(body),
+      },
+      options.timeoutMs
+    );
+  };
+
+  let res = await makeRequest(true);
+  if (!res.ok && res.status === 400) {
+    const firstErr = await res.text();
+    if (firstErr.toLowerCase().includes('thinking')) {
+      // Fallback for models that do not support thinkingConfig
+      res = await makeRequest(false);
+    } else {
+      throw new Error(`Gemini API ${parseProviderError(res.status, firstErr)}`);
+    }
+  }
+
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`Gemini API ${parseProviderError(res.status, errText)}`);
+  }
+
+  const data = (await res.json()) as {
+    candidates?: Array<{
+      finishReason?: string;
+      content?: { parts?: Array<{ text?: string; thought?: boolean }> };
+    }>;
+    promptFeedback?: { blockReason?: string };
+  };
+
+  if (data.promptFeedback?.blockReason) {
+    throw new Error(`Gemini blocked the request: ${data.promptFeedback.blockReason}`);
+  }
+
+  const text =
+    data.candidates?.[0]?.content?.parts
+      ?.filter((p) => !p.thought)
+      .map((p) => p.text ?? '')
+      .join('\n') ?? '';
+
+  if (!text.trim()) {
+    const reason = data.candidates?.[0]?.finishReason ?? 'UNKNOWN';
+    throw new Error(`Empty response from Gemini API (finishReason: ${reason}).`);
+  }
+  return text.trim();
+}
+
 async function callProvider(
   settings: ByokSettings,
   prompt: string,
@@ -166,71 +274,27 @@ async function callProvider(
   }
 
   const base = settings.baseUrl.replace(/\/+$/, '');
-  const timeoutMs = options?.timeoutMs ?? (options?.imageDataUrl ? 45000 : 30000);
+  const timeoutMs = options?.timeoutMs ?? (options?.imageDataUrl ? 65000 : 50000);
 
   if (settings.provider === 'gemini') {
-    const url = `${base}/models/${encodeURIComponent(settings.model.trim())}:generateContent`;
     const parts: Array<Record<string, unknown>> = [{ text: prompt }];
-
     if (options?.imageDataUrl) {
       const match = /^data:(.+?);base64,(.+)$/.exec(options.imageDataUrl);
       if (match && match[1] && match[2]) {
         parts.push({
-          inline_data: {
-            mime_type: match[1],
+          inlineData: {
+            mimeType: match[1],
             data: match[2],
           },
         });
       }
     }
-
-    const body: Record<string, unknown> = {
-      contents: [{ role: 'user', parts }],
-      generationConfig: {
-        temperature: 0.2,
-        ...(options?.jsonMode ? { responseMimeType: 'application/json' } : {}),
-      },
-    };
-    if (options?.systemInstruction) {
-      body.system_instruction = { parts: [{ text: options.systemInstruction }] };
-    }
-
-    const res = await fetchWithTimeout(
-      url,
-      {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-goog-api-key': settings.apiKey.trim(),
-        },
-        body: JSON.stringify(body),
-      },
-      timeoutMs
-    );
-
-    if (!res.ok) {
-      const errText = await res.text();
-      throw new Error(`Gemini API ${parseProviderError(res.status, errText)}`);
-    }
-
-    const data = (await res.json()) as {
-      candidates?: Array<{
-        finishReason?: string;
-        content?: { parts?: Array<{ text?: string }> };
-      }>;
-      promptFeedback?: { blockReason?: string };
-    };
-
-    if (data.promptFeedback?.blockReason) {
-      throw new Error(`Gemini blocked the request: ${data.promptFeedback.blockReason}`);
-    }
-
-    const text = data.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('\n') ?? '';
-    if (!text.trim()) {
-      const reason = data.candidates?.[0]?.finishReason ?? 'UNKNOWN';
-      throw new Error(`Empty response from Gemini API (finishReason: ${reason}).`);
-    }
-    return text.trim();
+    return sendGeminiRequest(settings, [{ role: 'user', parts }], {
+      systemInstruction: options?.systemInstruction,
+      temperature: 0.2,
+      jsonMode: options?.jsonMode,
+      timeoutMs,
+    });
   }
 
   // OpenAI-compatible path (OpenRouter, Ollama, Custom)
@@ -316,7 +380,7 @@ export async function analyzeWiringPhotoWithByok(
   board: BoardProfile,
   userNotes: string
 ): Promise<WiringDraftMapping> {
-  const compressedImage = await resizeImageForVision(imageDataUrl, 1280, 0.82);
+  const compressedImage = await resizeImageForVision(imageDataUrl, 1024, 0.78);
 
   const prompt = `You are a hardware diagnostics assistant for RoboBench (an open MicroPython workbench).
 Analyze the attached wiring photo. The board could be a Cytron Robo Pico, Raspberry Pi Pico, custom shield, breakout modules, or any unlisted MicroPython carrier board.
@@ -349,7 +413,7 @@ Rules:
   const raw = await callProvider(settings, prompt, {
     imageDataUrl: compressedImage,
     jsonMode: true,
-    timeoutMs: 45000,
+    timeoutMs: 65000,
   });
   const parsed = extractJsonBlock(raw);
 
@@ -599,7 +663,6 @@ export async function chatWithRoboBenchAi(
   const recentHistory = history.slice(-10);
 
   if (settings.provider === 'gemini') {
-    const url = `${base}/models/${encodeURIComponent(settings.model.trim())}:generateContent`;
     const contents = [
       ...recentHistory.map((m) => ({
         role: m.role === 'assistant' ? 'model' : 'user',
@@ -608,34 +671,12 @@ export async function chatWithRoboBenchAi(
       { role: 'user', parts: [{ text: userMessage }] },
     ];
 
-    const res = await fetchWithTimeout(
-      url,
-      {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-goog-api-key': settings.apiKey.trim(),
-        },
-        body: JSON.stringify({
-          system_instruction: { parts: [{ text: systemPrompt }] },
-          contents,
-          generationConfig: { temperature: 0.3 },
-        }),
-      },
-      35000
-    );
-
-    if (!res.ok) {
-      const errText = await res.text();
-      throw new Error(`Gemini API ${parseProviderError(res.status, errText)}`);
-    }
-
-    const data = (await res.json()) as {
-      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-    };
-    const text = data.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('\n') ?? '';
-    if (!text.trim()) throw new Error('Empty reply from Gemini API.');
-    return text.trim();
+    return sendGeminiRequest(settings, contents, {
+      systemInstruction: systemPrompt,
+      temperature: 0.3,
+      jsonMode: false,
+      timeoutMs: 60000,
+    });
   }
 
   // OpenAI-compatible chat path
@@ -664,7 +705,7 @@ export async function chatWithRoboBenchAi(
         messages,
       }),
     },
-    35000
+    60000
   );
 
   if (!res.ok) {
