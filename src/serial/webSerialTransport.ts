@@ -412,8 +412,10 @@ export class WebSerialTransport implements MicroPythonTransport {
   }
 
   async readFile(path: string): Promise<string> {
-    const res = await this.execJsonProbe<{ b64: string }>(buildReadFileProbe(path), 6500);
-    const binary = atob(res.b64 || '');
+    const res = await this.execJsonProbe<{ b64?: string }>(buildReadFileProbe(path), 12000);
+    const cleanB64 = (res.b64 ?? '').replace(/\s+/g, '');
+    if (!cleanB64) return '';
+    const binary = atob(cleanB64);
     const bytes = new Uint8Array(binary.length);
     for (let i = 0; i < binary.length; i++) {
       bytes[i] = binary.charCodeAt(i);

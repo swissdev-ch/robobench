@@ -154,7 +154,8 @@ export function buildReadFileProbe(path: string): string {
   return wrapFramedProbe(`import binascii
 with open(${JSON.stringify(path)}, "rb") as _f:
     raw = _f.read(65536)
-return {"path": ${JSON.stringify(path)}, "b64": binascii.b2a_base64(raw).decode("ascii").strip()}`);
+b64 = binascii.b2a_base64(raw).decode("utf-8").replace("\\n", "").replace("\\r", "")
+return {"path": ${JSON.stringify(path)}, "b64": b64}`);
 }
 
 export function buildDeleteFileProbe(path: string): string {
