@@ -977,7 +977,26 @@ export const App: React.FC = () => {
     setLastAiError(null);
     setIsAnalyzingPhoto(true);
     try {
-      const draft = await analyzeWiringPhotoWithByok(byokSettings, imageDataUrl, activeBoard, notes);
+      const scanHints = [
+        systemInfo ? `Board: ${systemInfo.machine}` : null,
+        i2cDevices.length > 0
+          ? `Confirmed I2C: ${i2cDevices.map((d) => `${d.hexAddress} ${d.knownName ?? 'Unknown'} on GP${d.sda}/GP${d.scl}`).join(', ')}`
+          : null,
+        detectedSensorIds.length > 0
+          ? `Already active sensors: ${detectedSensorIds.join(', ')}`
+          : null,
+      ]
+        .filter(Boolean)
+        .join(' | ');
+
+      const draft = await analyzeWiringPhotoWithByok(
+        byokSettings,
+        imageDataUrl,
+        activeBoard,
+        notes,
+        locale,
+        scanHints || undefined
+      );
       setWiringDraft(draft);
       appendConsole({ kind: 'sys', text: `BYOK draft received: ${draft.boardGuess}.` });
       notify(locale === 'de' ? 'Entwurf erstellt' : 'Wiring draft ready', 'ok');
@@ -1011,17 +1030,67 @@ export const App: React.FC = () => {
 
   const handleApplyDraftToPanel = () => {
     if (!wiringDraft) return;
-    const unverified = wiringDraft.pinAssignments.map((item) => ({
-      ...item,
-      verification: 'unverified' as const,
-    }));
-    setAppliedDraftItems(unverified);
-    if (unverified[0]) setSelectedPartId(unverified[0].id);
+    const nextDetected = new Set<BuiltinSensorId>(detectedSensorIds);
+    const dedupedDrafts: DraftPinAssignment[] = [];
+
+    for (const raw of wiringDraft.pinAssignments) {
+      const item: DraftPinAssignment = { ...raw, verification: 'unverified' };
+      const text = `${item.portOrPins} ${item.deviceName}`.toLowerCase();
+
+      // Skip standard board motors & servos that are already listed under Actuators
+      const isBuiltinMotor =
+        item.kind === 'motor' ||
+        activeBoard.motors.some(
+          (m) =>
+            text.includes(m.id.toLowerCase()) ||
+            (item.pins.includes(m.pinA) && item.pins.includes(m.pinB))
+        );
+      if (isBuiltinMotor) continue;
+
+      const isBuiltinServo =
+        item.kind === 'servo' ||
+        activeBoard.servos.some(
+          (s) =>
+            new RegExp(`\\b${s.id.toLowerCase()}\\b`).test(text) ||
+            (item.pins.length === 1 && item.pins[0] === s.pin)
+        );
+      if (isBuiltinServo) continue;
+
+      // Map known built-in sensors to the Sensors group instead of duplicating them under Ports & Draft
+      if (item.kind === 'ultrasonic' || text.includes('ultra') || text.includes('hc-sr04')) {
+        nextDetected.add('sensor-ultra');
+        continue;
+      }
+      if (text.includes('veml6040') || (text.includes('color') && text.includes('0x10'))) {
+        nextDetected.add('sensor-color');
+        continue;
+      }
+      if (text.includes('reflect') || text.includes('tcrt5000') || text.includes('line sensor')) {
+        nextDetected.add('sensor-reflect');
+        continue;
+      }
+
+      // Skip I2C devices already discovered on the same pins
+      const alreadyI2C = i2cDevices.some(
+        (d) => item.pins.includes(d.sda) && item.pins.includes(d.scl)
+      );
+      if (alreadyI2C) continue;
+
+      dedupedDrafts.push(item);
+    }
+
+    setDetectedSensorIds(Array.from(nextDetected));
+    setAppliedDraftItems(dedupedDrafts);
+    if (dedupedDrafts[0]) {
+      setSelectedPartId(dedupedDrafts[0].id);
+    } else if (nextDetected.has('sensor-ultra')) {
+      setSelectedPartId('sensor-ultra');
+    }
     setStageTab('hardware');
     setHardwareView('parts');
     appendConsole({
       kind: 'sys',
-      text: `Added ${unverified.length} unverified draft port(s) to Left Rail for verification.`,
+      text: `Applied draft: ${dedupedDrafts.length} additional port(s) added (duplicates with existing motors/servos/sensors skipped).`,
     });
     notify(t.feedback.draftApplied, 'ok');
   };
