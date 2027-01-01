@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Blocks,
@@ -45,28 +45,59 @@ import type {
   VerificationState,
   WiringDraftMapping,
 } from './boards/types';
-import { AiChatDrawer } from './components/AiChatDrawer';
-import { BoardDiagram } from './components/BoardDiagram';
-import { BoardManagerModal } from './components/BoardManagerModal';
 import { BottomBar } from './components/BottomBar';
-import { ByokDrawer } from './components/ByokDrawer';
-import { CodeStage } from './components/CodeStage';
 import { EntryGate } from './components/EntryGate';
 import { ErrorNotice } from './components/ErrorNotice';
-import { GuidedTour, type TourStepDef } from './components/GuidedTour';
-import { HelpModal } from './components/HelpModal';
-import { LegalModal, type LegalModalKind } from './components/LegalModal';
-import { MobileNoticeModal } from './components/MobileNoticeModal';
+import type { TourStepDef } from './components/GuidedTour';
+import type { LegalModalKind } from './components/LegalModal';
 import { OverviewContent } from './components/OverviewContent';
 import { PortRail, type BuiltinSensorId } from './components/PortRail';
-import { RealisticPartStage } from './components/RealisticPartStage';
-import { RulesDrawer } from './components/RulesDrawer';
-import { ScanAndAiStage } from './components/ScanAndAiStage';
-import { ScratchBlocksStage } from './components/ScratchBlocksStage';
 import { ToastHost, type ToastItem, type ToastTone } from './components/ToastHost';
 import { TopBar } from './components/TopBar';
 import { VirtualBenchStrip } from './components/VirtualBenchStrip';
-import { WelcomeModal } from './components/WelcomeModal';
+
+const AiChatDrawer = lazy(() =>
+  import('./components/AiChatDrawer').then((m) => ({ default: m.AiChatDrawer }))
+);
+const BoardDiagram = lazy(() =>
+  import('./components/BoardDiagram').then((m) => ({ default: m.BoardDiagram }))
+);
+const BoardManagerModal = lazy(() =>
+  import('./components/BoardManagerModal').then((m) => ({ default: m.BoardManagerModal }))
+);
+const ByokDrawer = lazy(() =>
+  import('./components/ByokDrawer').then((m) => ({ default: m.ByokDrawer }))
+);
+const CodeStage = lazy(() =>
+  import('./components/CodeStage').then((m) => ({ default: m.CodeStage }))
+);
+const GuidedTour = lazy(() =>
+  import('./components/GuidedTour').then((m) => ({ default: m.GuidedTour }))
+);
+const HelpModal = lazy(() =>
+  import('./components/HelpModal').then((m) => ({ default: m.HelpModal }))
+);
+const LegalModal = lazy(() =>
+  import('./components/LegalModal').then((m) => ({ default: m.LegalModal }))
+);
+const MobileNoticeModal = lazy(() =>
+  import('./components/MobileNoticeModal').then((m) => ({ default: m.MobileNoticeModal }))
+);
+const RealisticPartStage = lazy(() =>
+  import('./components/RealisticPartStage').then((m) => ({ default: m.RealisticPartStage }))
+);
+const RulesDrawer = lazy(() =>
+  import('./components/RulesDrawer').then((m) => ({ default: m.RulesDrawer }))
+);
+const ScanAndAiStage = lazy(() =>
+  import('./components/ScanAndAiStage').then((m) => ({ default: m.ScanAndAiStage }))
+);
+const ScratchBlocksStage = lazy(() =>
+  import('./components/ScratchBlocksStage').then((m) => ({ default: m.ScratchBlocksStage }))
+);
+const WelcomeModal = lazy(() =>
+  import('./components/WelcomeModal').then((m) => ({ default: m.WelcomeModal }))
+);
 import { useI18n } from './i18n';
 import {
   DEFAULT_WRO_RULES,
@@ -1275,7 +1306,9 @@ export const App: React.FC = () => {
     return (
       <>
         <EntryGate onOpenWorkbench={(sim) => void handleOpenFromStart(sim)} onOpenLegal={setLegalModal} />
-        <LegalModal kind={legalModal} onClose={() => setLegalModal(null)} />
+        <Suspense fallback={null}>
+          <LegalModal kind={legalModal} onClose={() => setLegalModal(null)} />
+        </Suspense>
       </>
     );
   }
@@ -1475,9 +1508,9 @@ export const App: React.FC = () => {
               <div className="stage-container">
                 <div className="part-stage-header">
                   <div>
-                    <div className="part-stage-title">
+                    <h1 className="part-stage-title" style={{ margin: 0 }}>
                       {hardwareView === 'schematic' ? activeBoard.name : partMeta.title}
-                    </div>
+                    </h1>
                     <div className="part-stage-sub mono">
                       {hardwareView === 'schematic' ? activeBoard.mcu : partMeta.sub}
                     </div>
@@ -1486,6 +1519,7 @@ export const App: React.FC = () => {
 
                 {!isActive && <div className="notice-box">{t.hardware.noActiveConnection}</div>}
 
+                <Suspense fallback={null}>
                 {hardwareView === 'parts' ? (
                   <RealisticPartStage
                     board={activeBoard}
@@ -1550,11 +1584,13 @@ export const App: React.FC = () => {
                     }}
                   />
                 )}
+                </Suspense>
               </div>
             </div>
           )}
 
           {stageTab === 'scan' && (
+            <Suspense fallback={null}>
             <ScanAndAiStage
               isActive={isActive}
               isScanning={isScanning}
@@ -1587,10 +1623,12 @@ export const App: React.FC = () => {
               }}
               onOpenByok={() => setByokOpen(true)}
             />
+            </Suspense>
           )}
 
-          {stageTab === 'code' &&
-            (codeView === 'blocks' ? (
+          {stageTab === 'code' && (
+            <Suspense fallback={null}>
+            {codeView === 'blocks' ? (
               <ScratchBlocksStage
                 blocks={blocks}
                 onChangeBlocks={(next) => {
@@ -1622,13 +1660,15 @@ export const App: React.FC = () => {
                 isAiBusy={isAiBusy}
                 hasByokKey={hasByokReady}
               />
-            ))}
+            )}
+            </Suspense>
+          )}
 
           {stageTab === 'overview' && (
             <div className="stage-scroll">
               <div className="stage-container">
                 <div>
-                  <div className="part-stage-title">{t.app.tabOverview}</div>
+                  <h1 className="part-stage-title" style={{ margin: 0 }}>{t.app.tabOverview}</h1>
                   <div className="part-stage-sub">{t.app.entryTagline}</div>
                 </div>
                 <OverviewContent
@@ -1640,35 +1680,41 @@ export const App: React.FC = () => {
           )}
         </main>
 
-        <RulesDrawer
-          open={rulesDrawerOpen}
-          isActive={isActive}
-          isUploading={isUploading}
-          rules={rules}
-          onChangeRules={(next) => {
-            setRules(next);
-            setCodeSource('rules');
-          }}
-          onResetPresetRules={() => {
-            setRules(DEFAULT_WRO_RULES);
-            setCodeSource('rules');
-            notify(t.programming.resetPresetRules, 'info');
-          }}
-          onUploadMain={handleUploadMain}
-          onClose={() => setRulesDrawerOpen(false)}
-        />
+        <Suspense fallback={null}>
+          {rulesDrawerOpen && (
+            <RulesDrawer
+              open={rulesDrawerOpen}
+              isActive={isActive}
+              isUploading={isUploading}
+              rules={rules}
+              onChangeRules={(next) => {
+                setRules(next);
+                setCodeSource('rules');
+              }}
+              onResetPresetRules={() => {
+                setRules(DEFAULT_WRO_RULES);
+                setCodeSource('rules');
+                notify(t.programming.resetPresetRules, 'info');
+              }}
+              onUploadMain={handleUploadMain}
+              onClose={() => setRulesDrawerOpen(false)}
+            />
+          )}
 
-        <AiChatDrawer
-          open={aiChatOpen}
-          debugContext={debugContext}
-          byokSettings={byokSettings}
-          hasByokKey={hasByokReady}
-          isActive={isActive}
-          onExecuteAction={handleExecuteAiAction}
-          onOpenByok={() => setByokOpen(true)}
-          onRecordAiError={setLastAiError}
-          onClose={() => setAiChatOpen(false)}
-        />
+          {aiChatOpen && (
+            <AiChatDrawer
+              open={aiChatOpen}
+              debugContext={debugContext}
+              byokSettings={byokSettings}
+              hasByokKey={hasByokReady}
+              isActive={isActive}
+              onExecuteAction={handleExecuteAiAction}
+              onOpenByok={() => setByokOpen(true)}
+              onRecordAiError={setLastAiError}
+              onClose={() => setAiChatOpen(false)}
+            />
+          )}
+        </Suspense>
       </div>
 
       <BottomBar
@@ -1681,67 +1727,81 @@ export const App: React.FC = () => {
         onOpenLegal={setLegalModal}
       />
 
-      <ByokDrawer
-        open={byokOpen}
-        settings={byokSettings}
-        onSave={handleSaveByok}
-        onClearKey={handleClearByok}
-        onNotify={notify}
-        onClose={() => setByokOpen(false)}
-      />
+      <Suspense fallback={null}>
+        {byokOpen && (
+          <ByokDrawer
+            open={byokOpen}
+            settings={byokSettings}
+            onSave={handleSaveByok}
+            onClearKey={handleClearByok}
+            onNotify={notify}
+            onClose={() => setByokOpen(false)}
+          />
+        )}
 
-      <BoardManagerModal
-        open={boardManagerOpen}
-        boards={boards}
-        activeBoardId={activeBoard.id}
-        onSelectBoard={setActiveBoardId}
-        onSaveCustomBoard={handleSaveCustomBoard}
-        onDeleteCustomBoard={handleDeleteCustomBoard}
-        onNotify={notify}
-        onClose={() => setBoardManagerOpen(false)}
-      />
+        {boardManagerOpen && (
+          <BoardManagerModal
+            open={boardManagerOpen}
+            boards={boards}
+            activeBoardId={activeBoard.id}
+            onSelectBoard={setActiveBoardId}
+            onSaveCustomBoard={handleSaveCustomBoard}
+            onDeleteCustomBoard={handleDeleteCustomBoard}
+            onNotify={notify}
+            onClose={() => setBoardManagerOpen(false)}
+          />
+        )}
 
-      <LegalModal kind={legalModal} onClose={() => setLegalModal(null)} />
+        {legalModal && <LegalModal kind={legalModal} onClose={() => setLegalModal(null)} />}
 
-      <HelpModal
-        open={helpOpen}
-        debugContext={debugContext}
-        byokSettings={byokSettings}
-        hasByokKey={hasByokReady}
-        webSerialAllowed={webSerialAllowed}
-        isActive={isActive}
-        lastSerialError={lastSerialError}
-        onPingRepl={async () => {
-          if (!transportRef.current) throw new Error('Not connected.');
-          return transportRef.current.pingRepl();
-        }}
-        onForceInterrupt={handleEmergencyStop}
-        onRetryConnect={handleConnectSerial}
-        onStartSimulate={() => void handleToggleSimulate()}
-        onOpenWelcome={() => setWelcomeOpen(true)}
-        onStartTour={handleStartTour}
-        onRecordAiError={setLastAiError}
-        onNotify={notify}
-        onClose={() => setHelpOpen(false)}
-      />
+        {helpOpen && (
+          <HelpModal
+            open={helpOpen}
+            debugContext={debugContext}
+            byokSettings={byokSettings}
+            hasByokKey={hasByokReady}
+            webSerialAllowed={webSerialAllowed}
+            isActive={isActive}
+            lastSerialError={lastSerialError}
+            onPingRepl={async () => {
+              if (!transportRef.current) throw new Error('Not connected.');
+              return transportRef.current.pingRepl();
+            }}
+            onForceInterrupt={handleEmergencyStop}
+            onRetryConnect={handleConnectSerial}
+            onStartSimulate={() => void handleToggleSimulate()}
+            onOpenWelcome={() => setWelcomeOpen(true)}
+            onStartTour={handleStartTour}
+            onRecordAiError={setLastAiError}
+            onNotify={notify}
+            onClose={() => setHelpOpen(false)}
+          />
+        )}
 
-      <MobileNoticeModal
-        open={showMobileNotice}
-        onBackToStart={() => setEnteredWorkbench(false)}
-        onContinue={() => setMobileNoticeDismissed(true)}
-      />
+        {showMobileNotice && (
+          <MobileNoticeModal
+            open={showMobileNotice}
+            onBackToStart={() => setEnteredWorkbench(false)}
+            onContinue={() => setMobileNoticeDismissed(true)}
+          />
+        )}
 
-      <WelcomeModal
-        open={welcomeOpen && !showMobileNotice}
-        onStartTour={handleStartTour}
-        onClose={handleCloseWelcome}
-      />
+        {welcomeOpen && !showMobileNotice && (
+          <WelcomeModal
+            open={welcomeOpen && !showMobileNotice}
+            onStartTour={handleStartTour}
+            onClose={handleCloseWelcome}
+          />
+        )}
 
-      <GuidedTour
-        open={tourOpen}
-        steps={tourSteps}
-        onClose={() => setTourOpen(false)}
-      />
+        {tourOpen && (
+          <GuidedTour
+            open={tourOpen}
+            steps={tourSteps}
+            onClose={() => setTourOpen(false)}
+          />
+        )}
+      </Suspense>
 
       <ToastHost toasts={toasts} onDismiss={dismissToast} />
     </div>
