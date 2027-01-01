@@ -87,6 +87,7 @@ export const ScanAndAiStage: React.FC<ScanAndAiStageProps> = ({
   const [subMode, setSubMode] = useState<'stage1' | 'stage2'>('stage1');
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [photoNotes, setPhotoNotes] = useState('');
+  const [followUpAnswers, setFollowUpAnswers] = useState<Record<string, string>>({});
 
   const renderStatus = (state: VerificationState) => {
     const label =
@@ -493,6 +494,85 @@ export const ScanAndAiStage: React.FC<ScanAndAiStageProps> = ({
                         <li key={i}>{w}</li>
                       ))}
                     </ul>
+                  </div>
+                )}
+
+                {wiringDraft.followUpQuestions && wiringDraft.followUpQuestions.length > 0 && (
+                  <div className="welcome-honest-box" style={{ gap: 10 }}>
+                    <div style={{ fontWeight: 600, fontSize: 12.5, color: 'var(--accent-bright)' }}>
+                      {isDe
+                        ? 'Rückfragen zu nicht eindeutig erkennbaren Sensoren'
+                        : 'Clarify unclear sensors / modules'}
+                    </div>
+                    {wiringDraft.followUpQuestions.map((fq) => (
+                      <div
+                        key={fq.id}
+                        style={{
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: 5,
+                          paddingTop: 6,
+                          borderTop: '1px solid var(--border-subtle)',
+                        }}
+                      >
+                        <div style={{ fontSize: 12.5, fontWeight: 500, color: 'var(--text-primary)' }}>
+                          {fq.portOrPins ? `[${fq.portOrPins}] ` : ''}
+                          {fq.question}
+                        </div>
+                        {fq.whereToLook && (
+                          <div style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
+                            <strong>{isDe ? 'Wo du es findest:' : 'Where to look:'}</strong>{' '}
+                            {fq.whereToLook}
+                          </div>
+                        )}
+                        <input
+                          className="input input-sm"
+                          value={followUpAnswers[fq.id] ?? ''}
+                          onChange={(e) =>
+                            setFollowUpAnswers((prev) => ({ ...prev, [fq.id]: e.target.value }))
+                          }
+                          placeholder={
+                            isDe
+                              ? 'Genaue Bezeichnung eingeben (z. B. VEML6040, TCRT5000, VL53L0X)...'
+                              : 'Enter exact part name (e.g. VEML6040, TCRT5000, VL53L0X)...'
+                          }
+                        />
+                      </div>
+                    ))}
+                    {photoPreview && hasByokKey && (
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-primary"
+                        style={{ alignSelf: 'flex-start' }}
+                        disabled={
+                          isAnalyzingPhoto ||
+                          Object.values(followUpAnswers).every((v) => !v.trim())
+                        }
+                        onClick={() => {
+                          const extra = wiringDraft.followUpQuestions!
+                            .map((fq) => {
+                              const ans = followUpAnswers[fq.id]?.trim();
+                              return ans ? `${fq.portOrPins || fq.question}: ${ans}` : null;
+                            })
+                            .filter(Boolean)
+                            .join('; ');
+                          const mergedNotes = [photoNotes.trim(), extra].filter(Boolean).join('\n');
+                          setPhotoNotes(mergedNotes);
+                          onAnalyzePhoto(photoPreview, mergedNotes);
+                        }}
+                      >
+                        {isAnalyzingPhoto ? (
+                          <Loader2 size={12} className="icon-spin" />
+                        ) : (
+                          <Sparkles size={12} />
+                        )}
+                        <span>
+                          {isDe
+                            ? 'Mit diesen Angaben neu analysieren'
+                            : 'Re-analyze with these details'}
+                        </span>
+                      </button>
+                    )}
                   </div>
                 )}
 

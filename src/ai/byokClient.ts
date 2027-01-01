@@ -532,13 +532,21 @@ export async function analyzeWiringPhotoWithByok(
   settings: ByokSettings,
   imageDataUrl: string,
   board: BoardProfile,
-  userNotes: string
+  userNotes: string,
+  locale: 'de' | 'en' = 'en',
+  knownScanSummary?: string
 ): Promise<WiringDraftMapping> {
   const compressedImage = await resizeImageForVision(imageDataUrl, 896, 0.76);
+  const langInstruction =
+    locale === 'de'
+      ? 'CRITICAL LANGUAGE RULE: Write ALL human-readable JSON string values (boardGuess, detectedOrSuspectedDevices, deviceName, notes, warnings, followUpQuestions.question, followUpQuestions.whereToLook, and Python comments) strictly in clear German (Deutsch)!'
+      : 'Write all human-readable JSON string values and Python comments in clear English.';
 
   const prompt = `You are a hardware diagnostics assistant for RoboBench (an open MicroPython workbench).
+${langInstruction}
 Analyze the attached wiring photo. The board could be a Cytron Robo Pico, Raspberry Pi Pico, custom shield, breakout modules, or any unlisted MicroPython carrier board.
 Active selected profile hint: ${board.name} (${board.mcu}).
+Already detected via USB scan (do NOT contradict confirmed USB scan facts): ${knownScanSummary || 'Not scanned yet'}.
 User notes: ${userNotes || 'None'}.
 
 Return ONLY valid JSON matching this exact schema (no markdown commentary outside JSON):
@@ -557,11 +565,19 @@ Return ONLY valid JSON matching this exact schema (no markdown commentary outsid
       "notes": "short engineering note"
     }
   ],
+  "followUpQuestions": [
+    {
+      "portOrPins": "e.g. Grove 5 (GP6/GP26)",
+      "question": "Ask the user for the exact model/part designation of this unclear sensor/module",
+      "whereToLook": "Concrete hint where to find the label (e.g. white silkscreen text on the front/back of the blue PCB, text engraved on the small black IC chip, or product name on the order/kit packaging)"
+    }
+  ],
   "generatedDriverSnippet": "safe MicroPython test snippet"
 }
 
 Rules:
 - Never claim passive wiring is 100% certain; keep confidence realistic (0.35..0.88).
+- For EVERY sensor or breakout module that cannot be read or identified with high confidence (< 0.75 or unknown), you MUST add a helpful entry in "followUpQuestions" asking for the exact designation and giving a concrete "whereToLook" hint on the PCB/module.
 - Highlight wiring polarity risks, shared-pin conflicts (e.g. GP26), or missing power rails in warnings.`;
 
   const raw = await callProvider(settings, prompt, {
@@ -586,7 +602,7 @@ Rules:
     return {
       id: `draft-${idx}-${Date.now().toString(36)}`,
       portOrPins: String(obj.portOrPins ?? 'Unassigned'),
-      deviceName: String(obj.deviceName ?? 'Suspected Peripheral'),
+      deviceName: String(obj.deviceName ?? (locale === 'de' ? 'Vermutetes Modul' : 'Suspected Peripheral')),
       kind,
       pins,
       confidence: Math.max(0, Math.min(1, Number(obj.confidence ?? 0.55))),
@@ -595,16 +611,30 @@ Rules:
     };
   });
 
+  const rawQuestions = Array.isArray(parsed.followUpQuestions) ? parsed.followUpQuestions : [];
+  const followUpQuestions = rawQuestions
+    .map((q, idx) => {
+      const obj = (typeof q === 'object' && q !== null ? q : {}) as Record<string, unknown>;
+      return {
+        id: `fq-${idx}-${Date.now().toString(36)}`,
+        portOrPins: String(obj.portOrPins ?? ''),
+        question: String(obj.question ?? '').trim(),
+        whereToLook: String(obj.whereToLook ?? '').trim(),
+      };
+    })
+    .filter((q) => q.question.length > 0);
+
   return {
     boardGuess: String(parsed.boardGuess ?? board.name),
     detectedOrSuspectedDevices: Array.isArray(parsed.detectedOrSuspectedDevices)
       ? parsed.detectedOrSuspectedDevices.map(String)
       : [],
     pinAssignments,
+    followUpQuestions,
     confidence: Math.max(0, Math.min(1, Number(parsed.confidence ?? 0.65))),
     warnings: Array.isArray(parsed.warnings) ? parsed.warnings.map(String) : [],
     generatedDriverSnippet: String(
-      parsed.generatedDriverSnippet ?? '# Verify pin mapping in Stage 3 before executing hardware code.'
+      parsed.generatedDriverSnippet ?? '# Verify pin mapping before executing hardware code.'
     ),
     source: 'byok-ai',
   };

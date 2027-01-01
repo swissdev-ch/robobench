@@ -155,10 +155,18 @@ export interface DraftPinAssignment {
   verification: VerificationState;
 }
 
+export interface WiringFollowUpQuestion {
+  id: string;
+  portOrPins: string;
+  question: string;
+  whereToLook: string;
+}
+
 export interface WiringDraftMapping {
   boardGuess: string;
   detectedOrSuspectedDevices: string[];
   pinAssignments: DraftPinAssignment[];
+  followUpQuestions?: WiringFollowUpQuestion[];
   confidence: number;
   warnings: string[];
   generatedDriverSnippet: string;
