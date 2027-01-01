@@ -30,6 +30,7 @@ export interface AiChatMessage {
   id: string;
   role: 'user' | 'assistant';
   text: string;
+  imageDataUrl?: string;
   actions?: RoboBenchAiAction[];
   ts: string;
 }
@@ -165,12 +166,13 @@ function buildGeminiGenerationConfig(
   }
   if (includeThinkingCap) {
     const lower = model.toLowerCase();
-    // Newer Gemini models (2.5 / 3.x / preview) default to deep internal thinking which can take
-    // 40-90s on free tier. Cap thinkingBudget for fast 1-4s interactive workbench responses;
+    // Gemini 3 models use thinkingLevel; Gemini 2.5 models use thinkingBudget.
     // sendGeminiRequest automatically retries without thinkingConfig if a model rejects it.
-    if (lower.includes('pro')) {
+    if (lower.includes('gemini-3')) {
+      cfg.thinkingConfig = { thinkingLevel: lower.includes('pro') ? 'low' : 'minimal' };
+    } else if (lower.includes('pro')) {
       cfg.thinkingConfig = { thinkingBudget: 512 };
-    } else if (lower.includes('2.5') || lower.includes('3') || lower.includes('flash') || lower.includes('helium') || lower.includes('preview')) {
+    } else if (lower.includes('2.5') || lower.includes('flash') || lower.includes('preview')) {
       cfg.thinkingConfig = { thinkingBudget: 0 };
     }
   }
@@ -382,11 +384,27 @@ export async function fetchAvailableModels(settings: ByokSettings): Promise<stri
     const data = (await res.json()) as {
       models?: Array<{ name?: string; supportedGenerationMethods?: string[] }>;
     };
+    const excluded = ['embedding', 'tts', 'imagen', 'veo', 'aqa', 'robotics', 'computer-use', 'audio'];
+    const scoreModel = (id: string): number => {
+      const l = id.toLowerCase();
+      let s = 0;
+      if (l.includes('gemini-3')) s += 400;
+      else if (l.includes('gemini-2.5')) s += 300;
+      else if (l.includes('latest')) s += 250;
+      else if (l.includes('gemini-2.0')) s += 150;
+      else if (l.includes('gemini-1.5')) s += 50;
+      if (l.includes('flash-lite')) s += 35;
+      else if (l.includes('flash')) s += 45;
+      else if (l.includes('pro')) s += 30;
+      if (l.includes('exp') || l.includes('001') || l.includes('002')) s -= 15;
+      return s;
+    };
     return (data.models ?? [])
       .filter((m) => m.supportedGenerationMethods?.includes('generateContent'))
       .map((m) => (m.name ?? '').replace(/^models\//, ''))
-      .filter((id) => id.startsWith('gemini-'))
-      .slice(0, 16);
+      .filter((id) => id.startsWith('gemini-') && !excluded.some((ex) => id.toLowerCase().includes(ex)))
+      .sort((a, b) => scoreModel(b) - scoreModel(a) || a.localeCompare(b))
+      .slice(0, 24);
   }
 
   // OpenAI-compatible /models
@@ -420,7 +438,7 @@ export async function analyzeWiringPhotoWithByok(
   board: BoardProfile,
   userNotes: string
 ): Promise<WiringDraftMapping> {
-  const compressedImage = await resizeImageForVision(imageDataUrl, 1024, 0.78);
+  const compressedImage = await resizeImageForVision(imageDataUrl, 896, 0.76);
 
   const prompt = `You are a hardware diagnostics assistant for RoboBench (an open MicroPython workbench).
 Analyze the attached wiring photo. The board could be a Cytron Robo Pico, Raspberry Pi Pico, custom shield, breakout modules, or any unlisted MicroPython carrier board.
@@ -453,7 +471,7 @@ Rules:
   const raw = await callProvider(settings, prompt, {
     imageDataUrl: compressedImage,
     jsonMode: true,
-    timeoutMs: 65000,
+    timeoutMs: 90000,
   });
   const parsed = extractJsonBlock(raw);
 
@@ -691,7 +709,8 @@ export async function chatWithRoboBenchAi(
   settings: ByokSettings,
   history: AiChatMessage[],
   userMessage: string,
-  context: RoboBenchDebugContext
+  context: RoboBenchDebugContext,
+  imageDataUrl?: string
 ): Promise<string> {
   const preset = AI_PROVIDER_PRESETS[settings.provider];
   if (preset.requiresKey && !settings.apiKey.trim()) {
@@ -701,21 +720,37 @@ export async function chatWithRoboBenchAi(
   const systemPrompt = buildRoboBenchSystemPrompt(context);
   const base = settings.baseUrl.replace(/\/+$/, '');
   const recentHistory = history.slice(-10);
+  const compressedImage = imageDataUrl ? await resizeImageForVision(imageDataUrl, 896, 0.76) : undefined;
 
   if (settings.provider === 'gemini') {
+    const userParts: Array<Record<string, unknown>> = [
+      { text: userMessage || (context.locale === 'de' ? 'Bitte analysiere dieses Bild.' : 'Please analyze this image.') },
+    ];
+    if (compressedImage) {
+      const match = /^data:(.+?);base64,(.+)$/.exec(compressedImage);
+      if (match && match[1] && match[2]) {
+        userParts.push({
+          inlineData: {
+            mimeType: match[1],
+            data: match[2],
+          },
+        });
+      }
+    }
+
     const contents = [
       ...recentHistory.map((m) => ({
         role: m.role === 'assistant' ? 'model' : 'user',
         parts: [{ text: m.text }],
       })),
-      { role: 'user', parts: [{ text: userMessage }] },
+      { role: 'user', parts: userParts },
     ];
 
     return sendGeminiRequest(settings, contents, {
       systemInstruction: systemPrompt,
       temperature: 0.3,
       jsonMode: false,
-      timeoutMs: 60000,
+      timeoutMs: compressedImage ? 90000 : 60000,
     });
   }
 
@@ -728,10 +763,17 @@ export async function chatWithRoboBenchAi(
     headers['X-Title'] = 'RoboBench';
   }
 
+  const userContent = compressedImage
+    ? [
+        { type: 'text', text: userMessage || 'Analyze this image.' },
+        { type: 'image_url', image_url: { url: compressedImage } },
+      ]
+    : userMessage;
+
   const messages = [
     { role: 'system', content: systemPrompt },
     ...recentHistory.map((m) => ({ role: m.role, content: m.text })),
-    { role: 'user', content: userMessage },
+    { role: 'user', content: userContent },
   ];
 
   const res = await fetchWithTimeout(
@@ -745,7 +787,7 @@ export async function chatWithRoboBenchAi(
         messages,
       }),
     },
-    60000
+    compressedImage ? 90000 : 60000
   );
 
   if (!res.ok) {

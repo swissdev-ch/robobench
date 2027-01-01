@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Check,
+  ImagePlus,
   KeyRound,
   Loader2,
   MessageSquareCode,
@@ -50,6 +51,7 @@ export const AiChatDrawer: React.FC<AiChatDrawerProps> = ({
 
   const [messages, setMessages] = useState<AiChatMessage[]>([]);
   const [input, setInput] = useState('');
+  const [attachedImage, setAttachedImage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [autoRunReadOnly, setAutoRunReadOnly] = useState(true);
@@ -57,12 +59,22 @@ export const AiChatDrawer: React.FC<AiChatDrawerProps> = ({
     Record<string, { state: 'running' | 'done' | 'err'; note?: string }>
   >({});
   const endRef = useRef<HTMLDivElement | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (open) {
       endRef.current?.scrollIntoView({ behavior: 'smooth' });
     }
   }, [messages, busy, open]);
+
+  // Auto-resize textarea height as the user types
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(148, Math.max(36, el.scrollHeight))}px`;
+  }, [input, open]);
 
   if (!open) return null;
 
@@ -78,6 +90,38 @@ export const AiChatDrawer: React.FC<AiChatDrawerProps> = ({
         'Write a short hardware test script for my board',
       ];
 
+  const loadImageFile = (file: File) => {
+    if (!file.type.startsWith('image/')) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setAttachedImage(reader.result);
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) loadImageFile(file);
+    e.target.value = '';
+  };
+
+  const handlePaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    const items = e.clipboardData?.items;
+    if (!items) return;
+    for (const item of items) {
+      if (item.type.startsWith('image/')) {
+        const file = item.getAsFile();
+        if (file) {
+          e.preventDefault();
+          loadImageFile(file);
+          break;
+        }
+      }
+    }
+  };
+
   const runAction = async (key: string, act: RoboBenchAiAction) => {
     setActionStatus((prev) => ({ ...prev, [key]: { state: 'running' } }));
     try {
@@ -91,24 +135,33 @@ export const AiChatDrawer: React.FC<AiChatDrawerProps> = ({
     }
   };
 
-  const sendMessage = async (textToSend: string) => {
+  const sendMessage = async (textToSend: string, imageToSend?: string | null) => {
     const trimmed = textToSend.trim();
-    if (!trimmed || busy) return;
+    const img = imageToSend ?? undefined;
+    if ((!trimmed && !img) || busy) return;
     setError(null);
 
     const userMsg: AiChatMessage = {
       id: `u-${Date.now()}`,
       role: 'user',
-      text: trimmed,
+      text: trimmed || (isDe ? '(Bild gesendet)' : '(Image attached)'),
+      imageDataUrl: img,
       ts: new Date().toTimeString().slice(0, 8),
     };
     const nextHistory = [...messages, userMsg];
     setMessages(nextHistory);
     setInput('');
+    setAttachedImage(null);
     setBusy(true);
 
     try {
-      const rawReply = await chatWithRoboBenchAi(byokSettings, messages, trimmed, debugContext);
+      const rawReply = await chatWithRoboBenchAi(
+        byokSettings,
+        messages,
+        trimmed,
+        debugContext,
+        img
+      );
       onRecordAiError(null);
       const { cleanText, actions } = parseAiMessageActions(rawReply);
       const msgId = `a-${Date.now()}`;
@@ -136,6 +189,13 @@ export const AiChatDrawer: React.FC<AiChatDrawerProps> = ({
       onRecordAiError(msg);
     } finally {
       setBusy(false);
+    }
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      void sendMessage(input, attachedImage);
     }
   };
 
@@ -199,8 +259,8 @@ export const AiChatDrawer: React.FC<AiChatDrawerProps> = ({
           >
             <span style={{ fontSize: 12 }}>
               {isDe
-                ? 'Hinterlege deinen eigenen API-Key (z. B. kostenloser Google Gemini Key), damit die KI Logs prüfen und Aktionen vorschlagen kann.'
-                : 'Add your own API key (e.g. a free Google Gemini key) so the assistant can inspect logs and suggest actions.'}
+                ? 'Hinterlege einen kostenlosen Google Gemini API-Key (Anleitung direkt in den Einstellungen), damit die KI Fotos analysieren, Logs prüfen und Aktionen vorschlagen kann.'
+                : 'Add a free Google Gemini API key (step-by-step guide inside settings) so the assistant can inspect photos, logs, and suggest actions.'}
             </span>
             <button
               type="button"
@@ -209,7 +269,7 @@ export const AiChatDrawer: React.FC<AiChatDrawerProps> = ({
               onClick={onOpenByok}
             >
               <KeyRound size={12} />
-              <span>{t.app.byokSettings}</span>
+              <span>{isDe ? 'Gratis API-Key Anleitung & Setup' : 'Free API Key Guide & Setup'}</span>
             </button>
           </div>
         )}
@@ -218,8 +278,8 @@ export const AiChatDrawer: React.FC<AiChatDrawerProps> = ({
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             <p style={{ margin: 0, fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.55 }}>
               {isDe
-                ? `Kontext: ${debugContext.board.name} (${debugContext.connectionState}). Frage nach Fehlern, Pins oder Code-Snippets.`
-                : `Context: ${debugContext.board.name} (${debugContext.connectionState}). Ask about errors, pins, or test snippets.`}
+                ? `Kontext: ${debugContext.board.name} (${debugContext.connectionState}). Du kannst auch Fotos deiner Verkabelung hochladen oder mit Strg+V einfügen.`
+                : `Context: ${debugContext.board.name} (${debugContext.connectionState}). You can also upload wiring photos or paste images with Ctrl+V.`}
             </p>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
               {quickPrompts.map((q) => (
@@ -249,6 +309,13 @@ export const AiChatDrawer: React.FC<AiChatDrawerProps> = ({
               <span>{m.role === 'user' ? (isDe ? 'Du' : 'You') : byokSettings.model}</span>
               <span className="mono">{m.ts}</span>
             </div>
+            {m.imageDataUrl && (
+              <img
+                src={m.imageDataUrl}
+                alt="Uploaded attachment"
+                className="chat-attached-img"
+              />
+            )}
             <div className="chat-entry-body">
               {m.role === 'assistant' ? (
                 <MarkdownRenderer content={m.text} />
@@ -338,8 +405,8 @@ export const AiChatDrawer: React.FC<AiChatDrawerProps> = ({
           <ErrorNotice
             summary={
               isDe
-                ? 'KI-Anfrage fehlgeschlagen. Prüfe API-Key, Modell oder Verbindung.'
-                : 'AI request failed. Check your API key, model, or network connection.'
+                ? 'KI-Anfrage fehlgeschlagen. Prüfe API-Key, Modell-ID (unter „Modelle laden“) oder Verbindung.'
+                : 'AI request failed. Check your API key, model ID (via "Fetch Models"), or connection.'
             }
             details={error}
             onDismiss={() => setError(null)}
@@ -349,29 +416,71 @@ export const AiChatDrawer: React.FC<AiChatDrawerProps> = ({
       </div>
 
       <form
-        className="ai-drawer-input"
+        className="ai-drawer-composer"
         onSubmit={(e) => {
           e.preventDefault();
-          void sendMessage(input);
+          void sendMessage(input, attachedImage);
         }}
       >
-        <input
-          className="input"
-          style={{ flex: 1 }}
-          disabled={!hasByokKey || busy}
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          placeholder={isDe ? 'Frage stellen oder Aktion anfordern...' : 'Ask a question or request an action...'}
-        />
-        <button
-          className="btn btn-icon btn-primary"
-          type="submit"
-          disabled={!hasByokKey || busy || !input.trim()}
-          title={t.programming.send}
-          aria-label={t.programming.send}
-        >
-          <Send size={13} />
-        </button>
+        {attachedImage && (
+          <div className="ai-composer-preview">
+            <img src={attachedImage} alt="Preview" />
+            <button
+              type="button"
+              className="btn btn-icon-sm btn-danger"
+              onClick={() => setAttachedImage(null)}
+              aria-label={isDe ? 'Bild entfernen' : 'Remove image'}
+            >
+              <X size={11} />
+            </button>
+          </div>
+        )}
+
+        <div className="ai-drawer-input">
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/*"
+            hidden
+            onChange={handleFileChange}
+          />
+          <button
+            type="button"
+            className="btn btn-icon btn-ghost"
+            disabled={!hasByokKey || busy}
+            onClick={() => fileInputRef.current?.click()}
+            title={isDe ? 'Bild hochladen (oder Strg+V)' : 'Upload image (or Ctrl+V)'}
+            aria-label={isDe ? 'Bild hochladen' : 'Upload image'}
+          >
+            <ImagePlus size={15} />
+          </button>
+
+          <textarea
+            ref={textareaRef}
+            rows={1}
+            className="textarea ai-chat-textarea"
+            disabled={!hasByokKey || busy}
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            onKeyDown={handleKeyDown}
+            onPaste={handlePaste}
+            placeholder={
+              isDe
+                ? 'Frage stellen oder Foto einfügen... (Enter = Senden, Shift+Enter = Umbruch)'
+                : 'Ask a question or paste a photo... (Enter = Send, Shift+Enter = New line)'
+            }
+          />
+
+          <button
+            className="btn btn-icon btn-primary"
+            type="submit"
+            disabled={!hasByokKey || busy || (!input.trim() && !attachedImage)}
+            title={t.programming.send}
+            aria-label={t.programming.send}
+          >
+            <Send size={13} />
+          </button>
+        </div>
       </form>
     </aside>
   );
