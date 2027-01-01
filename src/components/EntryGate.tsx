@@ -1,7 +1,8 @@
 import React from 'react';
-import { ArrowRight, Bug, Cpu, Github, Play } from 'lucide-react';
+import { ArrowRight, Bug, Cpu, Download, Github, Play } from 'lucide-react';
 import { APP_CONFIG } from '../config/constants';
 import { useI18n } from '../i18n';
+import { usePwaInstall } from '../pwa/usePwaInstall';
 import type { LegalModalKind } from './LegalModal';
 import { OverviewContent } from './OverviewContent';
 
@@ -12,6 +13,7 @@ interface EntryGateProps {
 
 export const EntryGate: React.FC<EntryGateProps> = ({ onOpenWorkbench, onOpenLegal }) => {
   const { locale, setLocale, t } = useI18n();
+  const { canInstall, promptInstall } = usePwaInstall();
   const isDe = locale === 'de';
 
   return (
@@ -89,6 +91,16 @@ export const EntryGate: React.FC<EntryGateProps> = ({ onOpenWorkbench, onOpenLeg
                 <Play size={14} />
                 <span>{t.app.openSimulated}</span>
               </button>
+              {canInstall && (
+                <button
+                  type="button"
+                  className="btn btn-lg btn-ghost"
+                  onClick={() => void promptInstall()}
+                >
+                  <Download size={14} />
+                  <span>{isDe ? 'Als App installieren' : 'Install App'}</span>
+                </button>
+              )}
             </div>
           </section>
 

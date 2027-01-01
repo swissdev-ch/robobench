@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   Compass,
   Cpu,
+  Download,
   FileSearch,
   GitBranch,
   Github,
@@ -22,6 +23,7 @@ import {
 import type { BoardProfile } from '../boards/types';
 import { APP_CONFIG } from '../config/constants';
 import { useI18n } from '../i18n';
+import { usePwaInstall } from '../pwa/usePwaInstall';
 import type { ConnectionState } from '../serial/types';
 
 interface TopBarProps {
@@ -78,6 +80,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   hasByokKey,
 }) => {
   const { locale, setLocale, t } = useI18n();
+  const { canInstall, promptInstall } = usePwaInstall();
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
   const isActive = connectionState === 'connected' || connectionState === 'simulated';
@@ -370,6 +373,23 @@ export const TopBar: React.FC<TopBarProps> = ({
                 <Compass size={14} />
                 <span>{t.welcome.startTour}</span>
               </button>
+              {canInstall && (
+                <>
+                  <div className="menu-sep" />
+                  <button
+                    type="button"
+                    className="menu-item"
+                    role="menuitem"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      void promptInstall();
+                    }}
+                  >
+                    <Download size={14} />
+                    <span>{locale === 'de' ? 'Als App installieren' : 'Install App (PWA)'}</span>
+                  </button>
+                </>
+              )}
             </div>
           )}
         </div>
