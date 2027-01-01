@@ -8,6 +8,41 @@ import type {
 import type { ConnectionState, ConsoleEntry, LiveTelemetry } from '../serial/types';
 import { AI_PROVIDER_PRESETS, type ByokSettings } from './providers';
 
+export type AiCustomPartControl =
+  | {
+      id: string;
+      label: string;
+      type: 'button';
+      code: string;
+    }
+  | {
+      id: string;
+      label: string;
+      type: 'slider';
+      min: number;
+      max: number;
+      step?: number;
+      unit?: string;
+      defaultValue: number;
+      codeTemplate: string;
+    }
+  | {
+      id: string;
+      label: string;
+      type: 'read';
+      unit?: string;
+      code: string;
+    };
+
+export interface AiCustomPart {
+  id: string;
+  name: string;
+  pins: string;
+  kind: 'sensor' | 'actuator' | 'module';
+  description?: string;
+  controls: AiCustomPartControl[];
+}
+
 export type RoboBenchAiAction =
   | { action: 'run_scan'; label: string }
   | { action: 'read_sensors'; label: string }
@@ -18,7 +53,17 @@ export type RoboBenchAiAction =
   | { action: 'set_motor'; label: string; motorId: string; speed: number }
   | { action: 'set_servo'; label: string; servoId: string; angle: number }
   | { action: 'beep_buzzer'; label: string }
-  | { action: 'estop'; label: string };
+  | { action: 'estop'; label: string }
+  | {
+      action: 'create_custom_part';
+      label: string;
+      partId?: string;
+      name: string;
+      pins: string;
+      kind?: 'sensor' | 'actuator' | 'module';
+      description?: string;
+      controls: AiCustomPartControl[];
+    };
 
 export const READONLY_AI_ACTIONS = new Set<RoboBenchAiAction['action']>([
   'run_scan',
@@ -166,10 +211,21 @@ function buildGeminiGenerationConfig(
   }
   if (includeThinkingCap) {
     const lower = model.toLowerCase();
-    // Gemini 3 models use thinkingLevel; Gemini 2.5 models use thinkingBudget.
+    // Gemini Helium, Gemini 4, and Gemini 3.x models use thinkingLevel (default HIGH can take 60s+!).
+    // Set MINIMAL (or LOW for carbon/pro) for fast interactive workbench responses.
     // sendGeminiRequest automatically retries without thinkingConfig if a model rejects it.
-    if (lower.includes('gemini-3')) {
-      cfg.thinkingConfig = { thinkingLevel: lower.includes('pro') ? 'low' : 'minimal' };
+    if (
+      lower.includes('helium') ||
+      lower.includes('hydrogen') ||
+      lower.includes('neon') ||
+      lower.includes('carbon') ||
+      lower.includes('argon') ||
+      lower.includes('gemini-4') ||
+      lower.includes('gemini-3')
+    ) {
+      cfg.thinkingConfig = {
+        thinkingLevel: lower.includes('carbon') || lower.includes('pro') ? 'LOW' : 'MINIMAL',
+      };
     } else if (lower.includes('pro')) {
       cfg.thinkingConfig = { thinkingBudget: 512 };
     } else if (lower.includes('2.5') || lower.includes('flash') || lower.includes('preview')) {
@@ -388,7 +444,11 @@ export async function fetchAvailableModels(settings: ByokSettings): Promise<stri
     const scoreModel = (id: string): number => {
       const l = id.toLowerCase();
       let s = 0;
-      if (l.includes('gemini-3')) s += 400;
+      if (l === 'gemini-helium' || l.includes('helium')) s += 520;
+      else if (l.includes('gemini-4') || l.includes('neon') || l.includes('carbon') || l.includes('hydrogen')) s += 500;
+      else if (l.includes('gemini-3.8')) s += 460;
+      else if (l.includes('gemini-3.5')) s += 430;
+      else if (l.includes('gemini-3')) s += 400;
       else if (l.includes('gemini-2.5')) s += 300;
       else if (l.includes('latest')) s += 250;
       else if (l.includes('gemini-2.0')) s += 150;
@@ -683,8 +743,26 @@ You can directly propose workbench/console actions that RoboBench renders as 1-c
 
 Supported actions:
 - Read-only (safe): \`run_scan\`, \`read_sensors\`, \`ping_repl\`
-- Console/Code: \`run_snippet\` (with \`code\`), \`insert_code\` (with \`code\`), \`upload_main\` (with \`code\`)
+- Console/Code: \`run_snippet\` (with \`code\` — executes MicroPython directly on the board!), \`insert_code\` (with \`code\`), \`upload_main\` (with \`code\`)
 - Actuators: \`set_motor\` (\`motorId\`, \`speed\` -100..100), \`set_servo\` (\`servoId\`, \`angle\` 0..180), \`beep_buzzer\`, \`estop\`
+- **Dynamic Custom Hardware Controls (\`create_custom_part\`)**: Whenever the user connects ANY sensor, actuator, display, or module that is NOT built into RoboBench (e.g. DHT22, VL53L0X ToF, OLED SSD1306, MPU6050, Stepper, Relay, Potentiometer, Encoder, custom LED, etc.), you can create an interactive control panel for it right inside RoboBench's Hardware tab! Example:
+\`\`\`robobench-action
+{
+  "action": "create_custom_part",
+  "label": "Steuerung für DHT22 (GP4) erstellen",
+  "name": "DHT22 Temp/Humidity",
+  "pins": "GP4",
+  "kind": "sensor",
+  "description": "Reads temperature and humidity via MicroPython dht module.",
+  "controls": [
+    {"id": "read-dht", "label": "Messwert lesen", "type": "read", "code": "import dht, machine\\nd = dht.DHT22(machine.Pin(4))\\nd.measure()\\nprint(f'{d.temperature():.1f} C / {d.humidity():.1f}%')"}
+  ]
+}
+\`\`\`
+Control types supported inside \`controls\`:
+  - \`{"id":"...", "label":"...", "type":"read", "unit":"...", "code":"<MicroPython that prints value>"}\`
+  - \`{"id":"...", "label":"...", "type":"button", "code":"<MicroPython to run on click>"}\`
+  - \`{"id":"...", "label":"...", "type":"slider", "min":0, "max":100, "step":5, "unit":"%", "defaultValue":50, "codeTemplate":"<MicroPython using {{value}}>"}\`
 
 ## Live User Session Diagnostics (Read-Only Context)
 - Active Board Profile: ${ctx.board.name} (${ctx.board.id} / runtime: ${ctx.board.runtime ?? 'micropython'} / ${ctx.board.mcu})

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Plus, Radio, RefreshCw } from 'lucide-react';
+import type { AiCustomPart } from '../ai/byokClient';
 import type { BoardProfile, DraftPinAssignment, ProbedI2CDevice, VerificationState } from '../boards/types';
 import { useI18n } from '../i18n';
 import type { ConnectionState, LiveTelemetry } from '../serial/types';
@@ -12,6 +13,7 @@ interface PortRailProps {
   telemetry: LiveTelemetry;
   detectedSensorIds: BuiltinSensorId[];
   i2cDevices: ProbedI2CDevice[];
+  customAiParts: AiCustomPart[];
   selectedPartId: string;
   verificationMap: Record<string, VerificationState>;
   appliedDraftItems: DraftPinAssignment[];
@@ -36,6 +38,7 @@ export const PortRail: React.FC<PortRailProps> = ({
   telemetry,
   detectedSensorIds,
   i2cDevices,
+  customAiParts,
   selectedPartId,
   verificationMap,
   appliedDraftItems,
@@ -169,6 +172,13 @@ export const PortRail: React.FC<PortRailProps> = ({
   ];
 
   const extraPorts: RailEntry[] = [
+    ...customAiParts.map((p) => ({
+      id: p.id,
+      label: p.name.slice(0, 16),
+      pin: p.pins.slice(0, 14),
+      value: 'AI',
+      dot: statusOf(p.id, 'unverified'),
+    })),
     ...board.grovePorts.map((g) => ({
       id: g.id,
       label: g.id,

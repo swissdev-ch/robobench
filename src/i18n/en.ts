@@ -381,7 +381,7 @@ export const en = {
     useSimulator: 'Switch to Simulator',
     downloadFirmware: 'Official MicroPython .uf2 Firmware',
     errPortBusy:
-      'The serial port is already in use by another app (such as Thonny IDE, VS Code MicroPico, or another browser tab). Close it and try again.',
+      'Could not open the serial port (often locked by Thonny, VS Code, another tab, or a stuck Windows USB driver). If all other apps are closed, unplug and replug the USB cable and try again.',
     errTimeout:
       'The USB port opened, but MicroPython did not reply. A loop in main.py may be blocking USB, or the board is not running MicroPython.',
     errUnsupported:

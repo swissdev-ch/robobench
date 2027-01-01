@@ -14,6 +14,7 @@ import {
   analyzeWiringPhotoWithByok,
   createDemoWiringDraft,
   suggestDriverWithByok,
+  type AiCustomPart,
   type RoboBenchAiAction,
   type RoboBenchDebugContext,
 } from './ai/byokClient';
@@ -178,6 +179,15 @@ export const App: React.FC = () => {
     return () => mq.removeEventListener('change', onChange);
   }, []);
 
+  // Release USB serial port cleanly on tab close/reload to prevent Windows COM port locks
+  useEffect(() => {
+    const onUnload = () => {
+      void transportRef.current?.disconnect();
+    };
+    window.addEventListener('beforeunload', onUnload);
+    return () => window.removeEventListener('beforeunload', onUnload);
+  }, []);
+
   // Toast Feedback Stack
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const notify = useCallback((text: string, tone: ToastTone = 'ok') => {
@@ -291,9 +301,10 @@ export const App: React.FC = () => {
   const [baselineSamples, setBaselineSamples] = useState<RawPinSample[] | null>(null);
   const [deltaSamples, setDeltaSamples] = useState<PinDeltaSample[]>([]);
 
-  // Stage 2 Photo / Draft State
+  // Stage 2 Photo / Draft State & Dynamic AI Custom Parts
   const [wiringDraft, setWiringDraft] = useState<WiringDraftMapping | null>(null);
   const [appliedDraftItems, setAppliedDraftItems] = useState<DraftPinAssignment[]>([]);
+  const [customAiParts, setCustomAiParts] = useState<AiCustomPart[]>([]);
   const [isAnalyzingPhoto, setIsAnalyzingPhoto] = useState(false);
   const [photoError, setPhotoError] = useState<string | null>(null);
 
@@ -1085,6 +1096,31 @@ export const App: React.FC = () => {
       case 'estop':
         await handleEmergencyStop();
         return 'E-STOP executed';
+      case 'create_custom_part': {
+        const partId = act.partId || `ai-part-${Date.now().toString(36)}`;
+        const newPart: AiCustomPart = {
+          id: partId,
+          name: act.name,
+          pins: act.pins || 'Custom',
+          kind: act.kind ?? 'module',
+          description: act.description,
+          controls: Array.isArray(act.controls) ? act.controls : [],
+        };
+        setCustomAiParts((prev) => {
+          const exists = prev.some((p) => p.id === partId);
+          return exists ? prev.map((p) => (p.id === partId ? newPart : p)) : [...prev, newPart];
+        });
+        setSelectedPartId(partId);
+        setStageTab('hardware');
+        setHardwareView('parts');
+        notify(
+          locale === 'de'
+            ? `Steuerung „${newPart.name}“ erstellt`
+            : `Created control "${newPart.name}"`,
+          'ok'
+        );
+        return `Created ${newPart.name}`;
+      }
     }
   };
 
@@ -1194,6 +1230,13 @@ export const App: React.FC = () => {
       };
     const draft = appliedDraftItems.find((d) => d.id === selectedPartId);
     if (draft) return { title: draft.deviceName, sub: `${draft.portOrPins} · Draft` };
+    const customPart = customAiParts.find((p) => p.id === selectedPartId);
+    if (customPart) {
+      return {
+        title: customPart.name,
+        sub: `${customPart.pins} · ${locale === 'de' ? 'KI-Steuerung' : 'AI Control'}`,
+      };
+    }
     const probed = i2cDevices.find((d) => `i2c-${d.busId}-${d.address}` === selectedPartId);
     if (probed) {
       return {
@@ -1202,7 +1245,7 @@ export const App: React.FC = () => {
       };
     }
     return { title: activeBoard.name, sub: activeBoard.mcu };
-  }, [activeBoard, selectedPartId, appliedDraftItems, i2cDevices]);
+  }, [activeBoard, selectedPartId, appliedDraftItems, customAiParts, i2cDevices, locale]);
 
   const serialErrorSummary = lastSerialError
     ? lastSerialError.code === 'port_busy'
@@ -1325,6 +1368,7 @@ export const App: React.FC = () => {
           telemetry={telemetry}
           detectedSensorIds={detectedSensorIds}
           i2cDevices={i2cDevices}
+          customAiParts={customAiParts}
           selectedPartId={selectedPartId}
           verificationMap={verificationMap}
           appliedDraftItems={appliedDraftItems}
@@ -1449,6 +1493,7 @@ export const App: React.FC = () => {
                     selectedPartId={selectedPartId}
                     telemetry={telemetry}
                     i2cDevices={i2cDevices}
+                    customAiParts={customAiParts}
                     isActive={isActive}
                     sensorPolling={sensorPolling}
                     verificationMap={verificationMap}
@@ -1476,6 +1521,23 @@ export const App: React.FC = () => {
                     onToggleSensorPolling={() => setSensorPolling((v) => !v)}
                     onProbeI2CRegs={handleProbeI2CRegs}
                     onSuggestDriver={handleSuggestDriver}
+                    onRunCustomCode={async (code) => {
+                      const tr = transportRef.current;
+                      if (!tr) throw new Error('Not connected.');
+                      const out = await tr.runSnippet(code);
+                      notify(t.feedback.snippetExecuted, 'ok');
+                      return out;
+                    }}
+                    onOpenCustomCodeInEditor={(code) => {
+                      setDetached(true);
+                      setManualCode(code);
+                      setStageTab('code');
+                      setCodeView('python');
+                    }}
+                    onDeleteCustomAiPart={(id) => {
+                      setCustomAiParts((prev) => prev.filter((p) => p.id !== id));
+                      if (selectedPartId === id) setSelectedPartId('M1');
+                    }}
                   />
                 ) : (
                   <BoardDiagram

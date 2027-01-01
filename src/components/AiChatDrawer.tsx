@@ -318,7 +318,24 @@ export const AiChatDrawer: React.FC<AiChatDrawerProps> = ({
             )}
             <div className="chat-entry-body">
               {m.role === 'assistant' ? (
-                <MarkdownRenderer content={m.text} />
+                <MarkdownRenderer
+                  content={m.text}
+                  canRunCode={isActive}
+                  onRunCode={async (code) => {
+                    await onExecuteAction({
+                      action: 'run_snippet',
+                      label: isDe ? 'Test-Skript ausführen' : 'Run test script',
+                      code,
+                    });
+                  }}
+                  onInsertCode={(code) => {
+                    void onExecuteAction({
+                      action: 'insert_code',
+                      label: isDe ? 'In Code-Editor laden' : 'Load into Code Editor',
+                      code,
+                    });
+                  }}
+                />
               ) : (
                 <span style={{ whiteSpace: 'pre-wrap' }}>{m.text}</span>
               )}
@@ -330,7 +347,8 @@ export const AiChatDrawer: React.FC<AiChatDrawerProps> = ({
                   const key = `${m.id}-${idx}`;
                   const st = actionStatus[key];
                   const isSafe = READONLY_AI_ACTIONS.has(act.action);
-                  const needsBoard = act.action !== 'insert_code';
+                  const needsBoard =
+                    act.action !== 'insert_code' && act.action !== 'create_custom_part';
                   return (
                     <div key={key} className="ai-action-card">
                       <div className="flex-between">
