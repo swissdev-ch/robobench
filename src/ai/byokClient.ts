@@ -255,52 +255,71 @@ async function sendGeminiRequest(
   }
 ): Promise<string> {
   const base = settings.baseUrl.replace(/\/+$/, '');
-  const model = settings.model.trim();
-  const url = `${base}/models/${encodeURIComponent(model)}:generateContent`;
+  const primaryModel = settings.model.trim();
 
-  const makeRequest = async (strategy: ThinkingStrategy): Promise<Response> => {
-    const body: Record<string, unknown> = {
-      contents,
-      generationConfig: buildGeminiGenerationConfig(
-        model,
-        options.temperature,
-        options.jsonMode,
-        strategy
-      ),
-    };
-    if (options.systemInstruction) {
-      body.systemInstruction = { parts: [{ text: options.systemInstruction }] };
-    }
-    return fetchWithTimeout(
-      url,
-      {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-goog-api-key': settings.apiKey.trim(),
+  const executeForModel = async (targetModel: string): Promise<Response> => {
+    const url = `${base}/models/${encodeURIComponent(targetModel)}:generateContent`;
+
+    const makeRequest = async (strategy: ThinkingStrategy): Promise<Response> => {
+      const body: Record<string, unknown> = {
+        contents,
+        generationConfig: buildGeminiGenerationConfig(
+          targetModel,
+          options.temperature,
+          options.jsonMode,
+          strategy
+        ),
+      };
+      if (options.systemInstruction) {
+        body.systemInstruction = { parts: [{ text: options.systemInstruction }] };
+      }
+      return fetchWithTimeout(
+        url,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': settings.apiKey.trim(),
+          },
+          body: JSON.stringify(body),
         },
-        body: JSON.stringify(body),
-      },
-      options.timeoutMs
-    );
+        options.timeoutMs
+      );
+    };
+
+    let res = await makeRequest('primary');
+    if (!res.ok && res.status === 400) {
+      const firstErr = await res.text();
+      if (firstErr.toLowerCase().includes('thinking')) {
+        res = await makeRequest('low_level');
+        if (!res.ok && res.status === 400) {
+          const secondErr = await res.text();
+          if (secondErr.toLowerCase().includes('thinking')) {
+            res = await makeRequest('none');
+          } else {
+            throw new Error(`Gemini API ${parseProviderError(res.status, secondErr)}`);
+          }
+        }
+      } else {
+        throw new Error(`Gemini API ${parseProviderError(res.status, firstErr)}`);
+      }
+    }
+    return res;
   };
 
-  let res = await makeRequest('primary');
-  if (!res.ok && res.status === 400) {
-    const firstErr = await res.text();
-    if (firstErr.toLowerCase().includes('thinking')) {
-      // Some models reject "minimal" but accept "low"; try "low" before omitting thinkingConfig
-      res = await makeRequest('low_level');
-      if (!res.ok && res.status === 400) {
-        const secondErr = await res.text();
-        if (secondErr.toLowerCase().includes('thinking')) {
-          res = await makeRequest('none');
-        } else {
-          throw new Error(`Gemini API ${parseProviderError(res.status, secondErr)}`);
-        }
-      }
-    } else {
-      throw new Error(`Gemini API ${parseProviderError(res.status, firstErr)}`);
+  let res = await executeForModel(primaryModel);
+
+  // Automatic retry on transient Google 503 overload spikes
+  if (!res.ok && res.status === 503) {
+    await new Promise((r) => setTimeout(r, 1600));
+    res = await executeForModel(primaryModel);
+  }
+
+  // If the selected model is still overloaded (503), automatically fall back to gemini-2.5-flash once
+  if (!res.ok && res.status === 503 && primaryModel !== 'gemini-2.5-flash') {
+    const fallbackRes = await executeForModel('gemini-2.5-flash');
+    if (fallbackRes.ok) {
+      res = fallbackRes;
     }
   }
 
