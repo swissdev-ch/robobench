@@ -1,5 +1,20 @@
-import React from 'react';
-import { Check, Radio, RefreshCw, Sparkles, Square, Volume2, X, Zap } from 'lucide-react';
+import React, { useState } from 'react';
+import {
+  Check,
+  Code2,
+  Info,
+  Loader2,
+  Play,
+  Radio,
+  RefreshCw,
+  Sparkles,
+  Square,
+  Trash2,
+  Volume2,
+  X,
+  Zap,
+} from 'lucide-react';
+import type { AiCustomPart } from '../ai/byokClient';
 import type { BoardProfile, DraftPinAssignment, ProbedI2CDevice, VerificationState } from '../boards/types';
 import { useI18n } from '../i18n';
 import type { ConnectionState, LiveTelemetry } from '../serial/types';
@@ -10,6 +25,7 @@ interface RealisticPartStageProps {
   selectedPartId: string;
   telemetry: LiveTelemetry;
   i2cDevices: ProbedI2CDevice[];
+  customAiParts: AiCustomPart[];
   isActive: boolean;
   sensorPolling: boolean;
   verificationMap: Record<string, VerificationState>;
@@ -25,6 +41,9 @@ interface RealisticPartStageProps {
   onToggleSensorPolling: () => void;
   onProbeI2CRegs: (device: ProbedI2CDevice) => void;
   onSuggestDriver: (device: ProbedI2CDevice) => void;
+  onRunCustomCode: (code: string) => Promise<string>;
+  onOpenCustomCodeInEditor: (code: string) => void;
+  onDeleteCustomAiPart: (id: string) => void;
 }
 
 export const RealisticPartStage: React.FC<RealisticPartStageProps> = ({
@@ -33,6 +52,7 @@ export const RealisticPartStage: React.FC<RealisticPartStageProps> = ({
   selectedPartId,
   telemetry,
   i2cDevices,
+  customAiParts,
   isActive,
   sensorPolling,
   verificationMap,
@@ -48,8 +68,15 @@ export const RealisticPartStage: React.FC<RealisticPartStageProps> = ({
   onToggleSensorPolling,
   onProbeI2CRegs,
   onSuggestDriver,
+  onRunCustomCode,
+  onOpenCustomCodeInEditor,
+  onDeleteCustomAiPart,
 }) => {
   const { locale, t } = useI18n();
+  const isDe = locale === 'de';
+  const [customReadouts, setCustomReadouts] = useState<Record<string, string>>({});
+  const [customSliderVals, setCustomSliderVals] = useState<Record<string, number>>({});
+  const [customBusyId, setCustomBusyId] = useState<string | null>(null);
 
   const renderSensorReadButtons = () =>
     connectionState === 'connected' ? (
@@ -965,6 +992,185 @@ export const RealisticPartStage: React.FC<RealisticPartStageProps> = ({
             </button>
           </div>
           {renderConfirmToggle(selectedPartId, probedI2C.verification)}
+        </div>
+      </>
+    );
+  }
+
+  // 8c. DYNAMIC AI-GENERATED CUSTOM HARDWARE CONTROL PANEL (for any unbuilt sensor / actuator)
+  const customAiPart = customAiParts.find((p) => p.id === selectedPartId);
+  if (customAiPart) {
+    const runCtrl = async (ctrlId: string, code: string) => {
+      setCustomBusyId(ctrlId);
+      try {
+        const out = await onRunCustomCode(code);
+        setCustomReadouts((prev) => ({
+          ...prev,
+          [ctrlId]: out.trim() || (isDe ? 'Ausgeführt' : 'Executed'),
+        }));
+      } catch (err) {
+        setCustomReadouts((prev) => ({
+          ...prev,
+          [ctrlId]: `ERR: ${err instanceof Error ? err.message : String(err)}`,
+        }));
+      } finally {
+        setCustomBusyId(null);
+      }
+    };
+
+    const combinedCode = customAiPart.controls
+      .map((c) => {
+        const snippet = c.type === 'slider' ? c.codeTemplate.replaceAll('{{value}}', String(c.defaultValue)) : c.code;
+        return `# --- ${c.label} ---\n${snippet}`;
+      })
+      .join('\n\n');
+
+    return (
+      <>
+        <div
+          className="part-canvas-frame"
+          style={{ flexDirection: 'column', alignItems: 'stretch', gap: 14 }}
+        >
+          <div className="notice-box info flex-row" style={{ alignItems: 'flex-start' }}>
+            <Info size={15} style={{ flexShrink: 0, marginTop: 1 }} />
+            <span>
+              {isDe
+                ? 'Keine CAD-Animation verfügbar: Diese Steuerung wurde dynamisch per KI für dein individuelles Bauteil erzeugt, da es kein fest vorprogrammiertes RoboBench-Standardteil ist. Alle Befehle laufen direkt als MicroPython auf deinem Board.'
+                : 'No CAD animation available: This control panel was generated dynamically by AI for your custom hardware because it is not a pre-built RoboBench part. All controls execute MicroPython directly on your board.'}
+            </span>
+          </div>
+
+          {customAiPart.description && (
+            <p style={{ margin: 0, fontSize: 12.5, color: 'var(--text-secondary)' }}>
+              {customAiPart.description}
+            </p>
+          )}
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            {customAiPart.controls.map((ctrl) => {
+              const busy = customBusyId === ctrl.id;
+              const readout = customReadouts[ctrl.id];
+
+              if (ctrl.type === 'slider') {
+                const val = customSliderVals[ctrl.id] ?? ctrl.defaultValue;
+                return (
+                  <div key={ctrl.id} className="part-control-bar" style={{ background: 'var(--bg-inset)' }}>
+                    <div className="part-slider-wrap">
+                      <span className="field-label" style={{ minWidth: 90 }}>
+                        {ctrl.label}
+                      </span>
+                      <input
+                        className="range-input"
+                        type="range"
+                        min={ctrl.min}
+                        max={ctrl.max}
+                        step={ctrl.step ?? 1}
+                        disabled={!isActive}
+                        value={val}
+                        onChange={(e) => {
+                          const nextVal = Number(e.target.value);
+                          setCustomSliderVals((prev) => ({ ...prev, [ctrl.id]: nextVal }));
+                        }}
+                        onMouseUp={() => {
+                          const code = ctrl.codeTemplate.replaceAll('{{value}}', String(val));
+                          void runCtrl(ctrl.id, code);
+                        }}
+                        onTouchEnd={() => {
+                          const code = ctrl.codeTemplate.replaceAll('{{value}}', String(val));
+                          void runCtrl(ctrl.id, code);
+                        }}
+                      />
+                      <span className="mono" style={{ minWidth: 56, textAlign: 'right' }}>
+                        {val}
+                        {ctrl.unit ?? ''}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-primary"
+                      disabled={!isActive || busy}
+                      onClick={() => {
+                        const code = ctrl.codeTemplate.replaceAll('{{value}}', String(val));
+                        void runCtrl(ctrl.id, code);
+                      }}
+                    >
+                      {busy ? <Loader2 size={12} className="icon-spin" /> : <Play size={11} />}
+                      <span>{isDe ? 'Senden' : 'Send'}</span>
+                    </button>
+                  </div>
+                );
+              }
+
+              return (
+                <div key={ctrl.id} className="part-control-bar" style={{ background: 'var(--bg-inset)' }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+                    <span style={{ fontWeight: 500, fontSize: 12.5 }}>{ctrl.label}</span>
+                    {readout && (
+                      <span
+                        className="mono"
+                        style={{
+                          fontSize: 12,
+                          color: readout.startsWith('ERR:')
+                            ? 'var(--status-danger-text)'
+                            : 'var(--accent-bright)',
+                        }}
+                      >
+                        {readout}
+                        {ctrl.type === 'read' && ctrl.unit && !readout.includes(ctrl.unit)
+                          ? ` ${ctrl.unit}`
+                          : ''}
+                      </span>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    className={`btn btn-sm ${ctrl.type === 'read' ? 'btn-active' : 'btn-primary'}`}
+                    disabled={!isActive || busy}
+                    onClick={() => void runCtrl(ctrl.id, ctrl.code)}
+                  >
+                    {busy ? (
+                      <Loader2 size={12} className="icon-spin" />
+                    ) : ctrl.type === 'read' ? (
+                      <RefreshCw size={12} />
+                    ) : (
+                      <Play size={11} />
+                    )}
+                    <span>
+                      {ctrl.type === 'read'
+                        ? isDe
+                          ? 'Auslesen'
+                          : 'Read'
+                        : isDe
+                          ? 'Ausführen'
+                          : 'Run'}
+                    </span>
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="part-control-bar">
+          <div className="flex-row" style={{ gap: 8, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => onOpenCustomCodeInEditor(combinedCode)}
+            >
+              <Code2 size={12} />
+              <span>{isDe ? 'Skript im Editor öffnen' : 'Open Script in Editor'}</span>
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm btn-ghost"
+              onClick={() => onDeleteCustomAiPart(customAiPart.id)}
+            >
+              <Trash2 size={12} />
+              <span>{isDe ? 'Entfernen' : 'Remove'}</span>
+            </button>
+          </div>
+          {renderConfirmToggle(customAiPart.id, 'unverified')}
         </div>
       </>
     );

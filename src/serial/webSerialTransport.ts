@@ -39,6 +39,7 @@ interface WebSerialPort {
 interface NavigatorWithSerial extends Navigator {
   serial?: {
     requestPort(options?: { filters?: Array<{ usbVendorId?: number }> }): Promise<WebSerialPort>;
+    getPorts?(): Promise<WebSerialPort[]>;
   };
 }
 
@@ -112,7 +113,38 @@ export class WebSerialTransport implements MicroPythonTransport {
     }
 
     const port = await serial.requestPort();
-    await port.open({ baudRate: 115200 });
+
+    // If this port (or a stale handle from a previous attempt/reload) is already open, close it cleanly first
+    if (port.readable || port.writable) {
+      try {
+        await port.close();
+        await new Promise((r) => setTimeout(r, 140));
+      } catch {
+        // Ignore stale close errors
+      }
+    }
+
+    try {
+      await port.open({ baudRate: 115200 });
+    } catch (firstErr) {
+      // Defensive retry: close any other stale granted ports in this browser tab and retry once
+      if (typeof serial.getPorts === 'function') {
+        try {
+          const granted = await serial.getPorts();
+          for (const p of granted) {
+            if (p.readable || p.writable) {
+              await p.close().catch(() => undefined);
+            }
+          }
+          await new Promise((r) => setTimeout(r, 200));
+          await port.open({ baudRate: 115200 });
+        } catch {
+          throw firstErr;
+        }
+      } else {
+        throw firstErr;
+      }
+    }
 
     // Critical for Raspberry Pi Pico (RP2040 MicroPython USB CDC):
     // MicroPython's TinyUSB CDC ignores host TX/RX until DTR is asserted.

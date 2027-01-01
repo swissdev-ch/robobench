@@ -1,14 +1,28 @@
 import React, { useState } from 'react';
-import { Check, Copy } from 'lucide-react';
+import { Check, Code2, Copy, Loader2, Play } from 'lucide-react';
 import { useI18n } from '../i18n';
 
 interface MarkdownRendererProps {
   content: string;
+  canRunCode?: boolean;
+  onRunCode?: (code: string) => Promise<void> | void;
+  onInsertCode?: (code: string) => void;
 }
 
-const CodeBlock: React.FC<{ language: string; code: string }> = ({ language, code }) => {
+const CodeBlock: React.FC<{
+  language: string;
+  code: string;
+  canRunCode?: boolean;
+  onRunCode?: (code: string) => Promise<void> | void;
+  onInsertCode?: (code: string) => void;
+}> = ({ language, code, canRunCode, onRunCode, onInsertCode }) => {
   const { locale } = useI18n();
+  const isDe = locale === 'de';
   const [copied, setCopied] = useState(false);
+  const [running, setRunning] = useState(false);
+  const [ranOk, setRanOk] = useState(false);
+
+  const isRunnableLang = /^(py|python|micropython|mpy)$/i.test(language.trim());
 
   const handleCopy = async () => {
     try {
@@ -20,19 +34,82 @@ const CodeBlock: React.FC<{ language: string; code: string }> = ({ language, cod
     }
   };
 
+  const handleRun = async () => {
+    if (!onRunCode || running) return;
+    setRunning(true);
+    try {
+      await onRunCode(code);
+      setRanOk(true);
+      window.setTimeout(() => setRanOk(false), 2000);
+    } finally {
+      setRunning(false);
+    }
+  };
+
   return (
     <div className="md-code-block">
       <div className="md-code-header">
         <span>{language || 'code'}</span>
-        <button
-          type="button"
-          className="btn btn-sm btn-ghost"
-          style={{ height: 22, padding: '0 7px', fontSize: 11 }}
-          onClick={() => void handleCopy()}
-        >
-          {copied ? <Check size={11} /> : <Copy size={11} />}
-          <span>{copied ? (locale === 'de' ? 'Kopiert' : 'Copied') : locale === 'de' ? 'Kopieren' : 'Copy'}</span>
-        </button>
+        <div className="flex-row" style={{ gap: 4 }}>
+          {isRunnableLang && onInsertCode && (
+            <button
+              type="button"
+              className="btn btn-sm btn-ghost"
+              style={{ height: 22, padding: '0 7px', fontSize: 11 }}
+              onClick={() => onInsertCode(code)}
+              title={isDe ? 'In Code-Editor laden' : 'Load into Code Editor'}
+            >
+              <Code2 size={11} />
+              <span>{isDe ? 'Editor' : 'Editor'}</span>
+            </button>
+          )}
+          {isRunnableLang && onRunCode && (
+            <button
+              type="button"
+              className={`btn btn-sm ${ranOk ? 'btn-ok' : 'btn-active'}`}
+              style={{ height: 22, padding: '0 7px', fontSize: 11 }}
+              disabled={!canRunCode || running}
+              onClick={() => void handleRun()}
+              title={
+                !canRunCode
+                  ? isDe
+                    ? 'Board verbinden oder Simulation starten'
+                    : 'Connect board or start Simulation'
+                  : isDe
+                    ? 'Skript direkt auf dem Board ausführen'
+                    : 'Run script directly on board'
+              }
+            >
+              {running ? (
+                <Loader2 size={11} className="icon-spin" />
+              ) : ranOk ? (
+                <Check size={11} />
+              ) : (
+                <Play size={10} />
+              )}
+              <span>
+                {running
+                  ? '...'
+                  : ranOk
+                    ? isDe
+                      ? 'Ausgeführt'
+                      : 'Ran'
+                    : isDe
+                      ? 'Ausführen'
+                      : 'Run'}
+              </span>
+            </button>
+          )}
+          <button
+            type="button"
+            className="btn btn-sm btn-ghost"
+            style={{ height: 22, padding: '0 7px', fontSize: 11 }}
+            onClick={() => void handleCopy()}
+          >
+            {copied ? <Check size={11} /> : <Copy size={11} />}
+            <span>{copied ? (isDe ? 'Kopiert' : 'Copied') : isDe ? 'Kopieren' : 'Copy'}</span>
+          </button>
+        </div>
       </div>
       <pre className="md-code-pre">
         <code>{code}</code>
@@ -120,7 +197,12 @@ function isTableSeparator(line: string): boolean {
   return cells.length > 0 && cells.every((c) => /^:?-{3,}:?$/.test(c));
 }
 
-export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({ content }) => {
+export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
+  content,
+  canRunCode,
+  onRunCode,
+  onInsertCode,
+}) => {
   const lines = content.replace(/\r\n/g, '\n').split('\n');
   const blocks: React.ReactNode[] = [];
   let i = 0;
@@ -145,7 +227,16 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({ content }) =
         i += 1;
       }
       if (i < lines.length) i += 1; // skip closing fence
-      blocks.push(<CodeBlock key={`code-${i}`} language={lang} code={codeLines.join('\n')} />);
+      blocks.push(
+        <CodeBlock
+          key={`code-${i}`}
+          language={lang}
+          code={codeLines.join('\n')}
+          canRunCode={canRunCode}
+          onRunCode={onRunCode}
+          onInsertCode={onInsertCode}
+        />
+      );
       continue;
     }
 

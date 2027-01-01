@@ -383,7 +383,7 @@ export const de: TranslationDict = {
     useSimulator: 'In Simulator wechseln',
     downloadFirmware: 'Offizielle MicroPython .uf2 Firmware',
     errPortBusy:
-      'Der serielle Port wird bereits von einem anderen Programm genutzt (z. B. Thonny IDE, VS Code MicroPico oder ein anderer Tab). Schliesse es und versuche es erneut.',
+      'Der serielle Port konnte nicht geöffnet werden (oft blockiert durch Thonny/VS Code/einen anderen Tab oder einen hängenden Windows-USB-Treiber). Falls alles geschlossen ist: USB-Kabel kurz abziehen, wieder einstecken und erneut verbinden.',
     errTimeout:
       'Der USB-Port wurde geöffnet, aber MicroPython antwortet nicht. Eine Schleife in main.py blockiert möglicherweise USB, oder es läuft kein MicroPython.',
     errUnsupported:
