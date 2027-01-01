@@ -393,6 +393,26 @@ export const AiChatDrawer: React.FC<AiChatDrawerProps> = ({
                           </span>
                         </button>
                       </div>
+                      {(act.action === 'run_snippet' || act.action === 'upload_main') && (
+                        <details style={{ marginTop: 6 }}>
+                          <summary
+                            style={{
+                              cursor: 'pointer',
+                              fontSize: 11,
+                              color: 'var(--text-secondary)',
+                              userSelect: 'none',
+                            }}
+                          >
+                            {isDe ? 'Code vor Ausführung prüfen' : 'Inspect code before running'}
+                          </summary>
+                          <pre
+                            className="error-notice-details"
+                            style={{ marginTop: 5, maxHeight: 140 }}
+                          >
+                            {act.code}
+                          </pre>
+                        </details>
+                      )}
                       {st?.note && (
                         <div
                           className="mono"

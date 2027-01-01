@@ -191,6 +191,14 @@ function readInitialEntered(): boolean {
   }
 }
 
+function sanitizeBoardFilePath(raw: string): string | null {
+  const cleaned = raw.trim().replace(/\\/g, '/');
+  if (!cleaned || cleaned.length > 64) return null;
+  if (cleaned.startsWith('/') || cleaned.includes('..')) return null;
+  if (!/^[a-zA-Z0-9._/-]+$/.test(cleaned)) return null;
+  return cleaned;
+}
+
 export const App: React.FC = () => {
   const { locale, t } = useI18n();
   const serialCapability = useMemo(() => checkWebSerialCapability(), []);
@@ -1126,15 +1134,20 @@ export const App: React.FC = () => {
   const handleDeleteBoardFile = async (path: string) => {
     const tr = transportRef.current;
     if (!tr) return;
+    const safePath = sanitizeBoardFilePath(path);
+    if (!safePath) {
+      notify(locale === 'de' ? 'Ungültiger Dateiname' : 'Invalid filename', 'err');
+      return;
+    }
     try {
-      await tr.deleteFile(path);
-      setInspectedFiles((prev) => prev.filter((f) => f.path !== path));
-      if (targetFilePath === path) setTargetFilePath('main.py');
-      notify(locale === 'de' ? `${path} gelöscht` : `Deleted ${path}`, 'info');
+      await tr.deleteFile(safePath);
+      setInspectedFiles((prev) => prev.filter((f) => f.path !== safePath));
+      if (targetFilePath === safePath) setTargetFilePath('main.py');
+      notify(locale === 'de' ? `${safePath} gelöscht` : `Deleted ${safePath}`, 'info');
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      appendConsole({ kind: 'err', text: `Delete ${path} failed: ${msg}` });
-      notify(locale === 'de' ? `Löschen von ${path} fehlgeschlagen` : `Failed to delete ${path}`, 'err');
+      appendConsole({ kind: 'err', text: `Delete ${safePath} failed: ${msg}` });
+      notify(locale === 'de' ? `Löschen von ${safePath} fehlgeschlagen` : `Failed to delete ${safePath}`, 'err');
     }
   };
 
@@ -1157,7 +1170,25 @@ export const App: React.FC = () => {
   const handleUploadMain = async (overridePath?: string) => {
     const tr = transportRef.current;
     if (!tr) return;
-    const dest = (overridePath ?? (detached ? targetFilePath : 'main.py')).trim() || 'main.py';
+    const rawDest = (overridePath ?? (detached ? targetFilePath : 'main.py')).trim() || 'main.py';
+    const dest = sanitizeBoardFilePath(rawDest);
+    if (!dest) {
+      notify(
+        locale === 'de'
+          ? 'Ungültiger Dateiname (nur Buchstaben, Zahlen, ., _, -, / erlaubt)'
+          : 'Invalid filename (use letters, numbers, ., _, -, / only)',
+        'err'
+      );
+      return;
+    }
+    if (dest === 'boot.py') {
+      const confirmed = window.confirm(
+        locale === 'de'
+          ? 'Achtung: boot.py wirklich überschreiben? Fehler in boot.py können den Start des Boards blockieren.'
+          : 'Warning: Overwrite boot.py? Errors in boot.py can prevent the board from booting properly.'
+      );
+      if (!confirmed) return;
+    }
     setIsUploading(true);
     try {
       await tr.uploadFile(dest, activeCode);

@@ -159,6 +159,26 @@ export async function resizeImageForVision(
   });
 }
 
+function validateProviderBaseUrl(rawUrl: string): string {
+  const trimmed = rawUrl.trim().replace(/\/+$/, '');
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    throw new Error('Invalid API Base URL. Please enter a valid https:// URL.');
+  }
+  const isLocal =
+    parsed.hostname === 'localhost' ||
+    parsed.hostname === '127.0.0.1' ||
+    parsed.hostname === '[::1]';
+  if (parsed.protocol !== 'https:' && !(parsed.protocol === 'http:' && isLocal)) {
+    throw new Error(
+      'Insecure API Base URL blocked: use https:// (plain http:// is only allowed for localhost).'
+    );
+  }
+  return trimmed;
+}
+
 async function fetchWithTimeout(
   url: string,
   init: RequestInit,
@@ -254,7 +274,7 @@ async function sendGeminiRequest(
     timeoutMs: number;
   }
 ): Promise<string> {
-  const base = settings.baseUrl.replace(/\/+$/, '');
+  const base = validateProviderBaseUrl(settings.baseUrl);
   const primaryModel = settings.model.trim();
 
   const executeForModel = async (targetModel: string): Promise<Response> => {
@@ -368,7 +388,7 @@ async function callProvider(
     throw new Error('Missing BYOK API key. Open BYOK Settings to configure and save your key.');
   }
 
-  const base = settings.baseUrl.replace(/\/+$/, '');
+  const base = validateProviderBaseUrl(settings.baseUrl);
   const timeoutMs = options?.timeoutMs ?? (options?.imageDataUrl ? 65000 : 50000);
 
   if (settings.provider === 'gemini') {
@@ -459,7 +479,7 @@ export async function testByokConnection(
 }
 
 export async function fetchAvailableModels(settings: ByokSettings): Promise<string[]> {
-  const base = settings.baseUrl.replace(/\/+$/, '');
+  const base = validateProviderBaseUrl(settings.baseUrl);
   if (settings.provider === 'gemini') {
     if (!settings.apiKey.trim()) throw new Error('Enter your Google AI Studio API key first.');
     const res = await fetchWithTimeout(
@@ -862,7 +882,7 @@ export async function chatWithRoboBenchAi(
   }
 
   const systemPrompt = buildRoboBenchSystemPrompt(context);
-  const base = settings.baseUrl.replace(/\/+$/, '');
+  const base = validateProviderBaseUrl(settings.baseUrl);
   const recentHistory = history.slice(-10);
   const compressedImage = imageDataUrl ? await resizeImageForVision(imageDataUrl, 896, 0.76) : undefined;
 
